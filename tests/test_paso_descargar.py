@@ -126,3 +126,12 @@ def test_descargar_sin_opciones_muestra_el_diagnostico_y_como_bajar(monkeypatch,
     assert dd.main([]) == 0
     assert llamadas == [("malla", "cred")]
     assert "python -m incendios descargar --que mejorados" in capsys.readouterr().out
+
+
+def test_respuesta_vacia_conserva_el_archivo_de_focos(tmp_path, monkeypatch):
+    destino = tmp_path / "viirs-noaa20_2026_Bolivia.csv"
+    destino.write_text("acq_date,latitude,longitude\n2026-11-10,-17,-65\n", encoding="utf-8")
+    anterior = destino.read_bytes()
+    monkeypatch.setattr(dd, "serie_firms", lambda *args: pd.DataFrame(columns=dd.COLUMNAS_FOCOS))
+    assert dd.completar_archivo_focos(destino, "k", {}, "VIIRS_NOAA20", date(2026, 1, 1), date(2026, 11, 11)) == 0
+    assert destino.read_bytes() == anterior

@@ -1,7 +1,7 @@
 {
- "tasa_neg": 0.021624331360843477,
- "filas": 2313778,
- "positivos": 53778,
+ "tasa_neg": 0.021624355775995557,
+ "filas": 2313896,
+ "positivos": 53896,
  "semanas": 565,
  "variables": {
   "estacional": [
@@ -439,10 +439,10 @@
  },
  "notas": {
   "celdas": 185072,
-  "detecciones_recuadro": 169371,
-  "detecciones_vegetacion": 157023,
-  "fuentes_persistentes": 10,
-  "detecciones_en_fuentes": 386,
+  "detecciones_recuadro": 169388,
+  "detecciones_vegetacion": 157233,
+  "fuentes_persistentes": 2,
+  "detecciones_en_fuentes": 192,
   "series_clima": 703,
   "fuente_clima": "ERA5-Land",
   "retraso_clima": 5,
@@ -455,7 +455,7 @@
   },
   "cobertura_dem": 0.9999837900925045,
   "cobertura_landcover": 1.0,
-  "ultima_fecha_focos": "2026-11-25",
+  "ultima_fecha_focos": "2026-12-01",
   "focos_por_satelite": {
    "S-NPP": [
     "2012-01-20",
@@ -463,7 +463,7 @@
    ],
    "NOAA-20": [
     "2026-11-02",
-    "2026-11-25"
+    "2026-11-30"
    ]
   },
   "capas": {
@@ -502,6 +502,7 @@
   },
   "huella": {
    "clima": "clima_era5land_diario.csv.gz",
+   "preparacion": "historial-causal-v1",
    "retraso_clima": 5,
    "teselas": [
     "Copernicus_DSM_COG_10_S16_00_W065_00_DEM.tif",
@@ -521,7 +522,7 @@
     "ESA_WorldCover_10m_2021_v200_S21W066_Map.tif",
     "ESA_WorldCover_10m_2021_v200_S21W069_Map.tif"
    ],
-   "focos_hasta": "2026-11-25",
+   "focos_hasta": "2026-12-01",
    "capas": [
     "caminos",
     "cobertura",

@@ -51,7 +51,7 @@ def cargar_clima(ruta):
     return df
 
 
-def limpiar_clima(df):
+def limpiar_clima(df, *, historico=False):
     """Completa días faltantes y, solo en POWER, corrige sus problemas conocidos. Devuelve también un informe.
 
     Las correcciones de POWER (lluvia imposible del 4 y 5 de junio de 2020, tope de lluvia diaria y
@@ -80,7 +80,8 @@ def limpiar_clima(df):
         informe["lluvia_excesiva"] += int(excesiva.sum())
         met.loc[artefacto | excesiva, "precipitacion"] = 0.0
         met["precipitacion"] = met["precipitacion"].fillna(0.0).clip(lower=0.0)
-        met[_CONTINUAS] = met[_CONTINUAS].interpolate(limit_direction="both")
+        continuas = met[_CONTINUAS]
+        met[_CONTINUAS] = continuas.interpolate(limit_direction="both") if historico else continuas.ffill()
 
         contaminado = (met.index >= suelo_ini) & (met.index <= suelo_fin) & power
         informe["suelo_enmascarado"] += int(contaminado.sum())
@@ -177,7 +178,7 @@ def normales(v, anio_ini, anio_fin):
     if sel.empty:
         raise ValueError(f"No hay clima entre {anio_ini} y {anio_fin} para calcular normales")
     base = sel[list(_BASE_NORMAL.values())]
-    por_dia = (base.groupby(sel.index.dayofyear).mean()
+    por_dia = (base.groupby(sel.index.day_of_year).mean()
                .reindex(range(1, 367)).interpolate(limit_direction="both"))
     extendido = pd.concat([por_dia.iloc[-15:], por_dia, por_dia.iloc[:15]])
     suave = extendido.rolling(15, center=True, min_periods=1).mean().iloc[15:-15]
@@ -253,11 +254,11 @@ class ClimaSemanal:
         self._i_norm = [VARS_NORMALES.index("n_" + b) for b in _BASE_ANOMALIA.values()]
 
     @classmethod
-    def desde_tabla(cls, df, anios_normales=(2012, 2021), retraso=None):
+    def desde_tabla(cls, df, anios_normales=config.ANIOS_REFERENCIA, retraso=None, *, historico=False):
         fuente = fuente_de(df)
         if retraso is None:
             retraso = config.DIAS_RETRASO_CLIMA.get(fuente, 0)
-        limpio, informe = limpiar_clima(df)
+        limpio, informe = limpiar_clima(df, historico=historico)
         series, tabla = series_unicas(limpio, fuente)
         fecha0, fecha1 = series["fecha"].min(), series["fecha"].max()
         dias = pd.date_range(fecha0, fecha1)
@@ -271,8 +272,8 @@ class ClimaSemanal:
         return cls(tabla, fecha0.date(), valores, normal, informe, retraso=retraso, fuente=fuente)
 
     @classmethod
-    def desde_csv(cls, ruta, anios_normales=(2012, 2021), retraso=None):
-        return cls.desde_tabla(cargar_clima(ruta), anios_normales, retraso)
+    def desde_csv(cls, ruta, anios_normales=config.ANIOS_REFERENCIA, retraso=None, *, historico=False):
+        return cls.desde_tabla(cargar_clima(ruta), anios_normales, retraso, historico=historico)
 
     def _vispera(self, semana):
         """Último día de clima que puede usar la semana: el domingo previo menos el retraso."""

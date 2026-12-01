@@ -269,7 +269,10 @@ def pedir_overpass(consulta, intentos=6):
     for intento in range(intentos):
         servidor = SERVIDORES_OVERPASS[intento % len(SERVIDORES_OVERPASS)]
         try:
-            return json.loads(bajar(servidor, datos=datos, intentos=1, timeout=400).decode("utf-8"))
+            respuesta = json.loads(bajar(servidor, datos=datos, intentos=1, timeout=400).decode("utf-8"))
+            if respuesta.get("remark") or not isinstance(respuesta.get("elements"), list):
+                raise ValueError("Overpass devolvió una tesela incompleta")
+            return respuesta
         except (RuntimeError, ValueError) as error:
             if intento == intentos - 1:
                 raise
@@ -301,10 +304,13 @@ def bajar_periodo(clave, fuente, desde, hasta):
     partes = []
     for fecha, dias in descargas.tramos(desde, hasta):
         datos = bajar(descargas.url_firms(clave, fuente, RECUADRO_BOLIVIA, fecha, dias))
-        if datos.strip() and not datos.lstrip().lower().startswith(b"invalid"):
-            tabla = pd.read_csv(io.BytesIO(datos))
-            if len(tabla):
-                partes.append(tabla)
+        if not datos.strip() or datos.lstrip().lower().startswith(b"invalid"):
+            raise ValueError("FIRMS devolvió una respuesta vacía o inválida")
+        tabla = pd.read_csv(io.BytesIO(datos))
+        if not {"acq_date", "acq_time", "latitude", "longitude"}.issubset(tabla.columns):
+            raise ValueError("FIRMS devolvió datos sin las columnas de detección")
+        if len(tabla):
+            partes.append(tabla)
         time.sleep(0.3)
     return pd.concat(partes, ignore_index=True) if partes else pd.DataFrame()
 
@@ -339,8 +345,12 @@ def completar_archivo_focos(destino, clave, disponible, prefijo, desde, hasta):
         if ultimo >= hasta:
             return 0
         desde = max(desde, ultimo - timedelta(days=2))
-        previo = previo[pd.to_datetime(previo["acq_date"]).dt.date < desde]
     nuevo = serie_firms(clave, disponible, prefijo, desde, hasta)
+    if nuevo.empty:
+        return 0
+    if previo is not None:
+        # Sustituir solo los días efectivamente recibidos en el repaso.
+        previo = previo[~previo["acq_date"].isin(nuevo["acq_date"])]
     tabla = pd.concat([p for p in (previo, nuevo) if p is not None and len(p)] or [nuevo], ignore_index=True)
     tabla = tabla.reindex(columns=COLUMNAS_FOCOS).drop_duplicates()
     temporal = destino.with_name(destino.name + ".parcial")

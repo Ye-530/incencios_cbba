@@ -202,6 +202,7 @@ select, input[type="date"] {
         <h2>Esta semana</h2>
         <div class="cifras" id="cifras"></div>
         <div class="aviso" id="aviso" hidden></div>
+        <a id="mapa-archivado" hidden>Ver el mapa archivado de esta semana (PNG)</a>
       </div>
       <div class="caja">
         <h2>Clases de riesgo</h2>
@@ -212,7 +213,8 @@ select, input[type="date"] {
 
   <section class="notas">
     <div class="caja">
-      <h2>Los dos modos</h2>
+      <h2>Cómo aprende el modelo</h2>
+      <p>El modelo aprende de ejemplos históricos mediante clasificación supervisada. Combina árboles de decisión para estimar la probabilidad de que VIIRS detecte fuego en cada celda durante la semana.</p>
       <ul>
         <li><b>Operativo:</b> usa el clima y los focos hasta el domingo anterior. Sirve para la semana que empieza.</li>
         <li><b>Estacional:</b> usa el historial de focos hasta el año anterior y la época del año. Sirve para cualquier fecha futura, pero no sabe si ese año será seco o lluvioso.</li>
@@ -431,7 +433,8 @@ const D = /*__DATOS__*/;
   function actualizarPanel() {
     const e = semanaActual(), total = e.cls.reduce((a, b) => a + b, 0), futuro = !e.obs;
     $("t-semana").textContent = "Semana " + e.sem + " · " + fechaLarga(e);
-    $("t-modo").textContent = "Modo " + estado.modo + (futuro ? " · calendario" : " · con lo que se sabía antes de esa semana");
+    $("t-modo").textContent = "Modo " + estado.modo + (estado.modo === "operativo" && (D.anios_seguimiento || []).includes(e.anio)
+      ? " · reconstrucción histórica" : futuro ? " · calendario" : " · evaluación histórica");
     $("rot-semana").textContent = "Semana " + e.sem + " de " + e.anio;
     const cifras = $("cifras"); cifras.textContent = "";
     const cifra = (valor, texto) => {
@@ -447,6 +450,11 @@ const D = /*__DATOS__*/;
       const enAltas = e.aciertos[3] + e.aciertos[4], enMod = enAltas + e.aciertos[2];
       cifra(nobs ? pct(enMod / nobs, 0) : "—", "de las observadas cayó en riesgo moderado o mayor" + (nobs ? " (" + pct(enAltas / nobs, 0) + " en alto o muy alto)" : ""));
     }
+    const enlace = $("mapa-archivado");
+    const archivo = (D.mapas_archivados || {})[estado.modo + "_" + e.ini];
+    enlace.hidden = !archivo;
+    if (archivo) enlace.href = archivo;
+    else enlace.removeAttribute("href");
     const aviso = $("aviso");
     aviso.hidden = !e.aviso; aviso.textContent = e.aviso || "";
     const lista = $("top"); lista.textContent = "";
@@ -532,7 +540,7 @@ const D = /*__DATOS__*/;
     lista.forEach((a) => {
       const o = document.createElement("option"); o.value = a;
       o.textContent = a + (modo === "operativo"
-        ? ((D.anios_seguimiento || []).includes(a) ? " (seguimiento)" : "")
+        ? ((D.anios_seguimiento || []).includes(a) ? " (reconstrucción)" : "")
         : (a > D.ultimo_anio_con_focos + 1 ? " (provisional)" : (a > D.ultimo_anio_con_focos ? " (calendario)" : "")));
       sel.append(o);
     });
@@ -630,7 +638,7 @@ const D = /*__DATOS__*/;
     pintarDesempeno();
     $("nota-datos").textContent = "Los focos disponibles llegan hasta el " + D.ultima_fecha_focos.split("-").reverse().join("/") +
       ". El calendario de " + D.anios_futuros[1] + " es provisional hasta cargar los focos de " + D.anios_futuros[0] + "." +
-      ((D.anios_seguimiento || []).length ? " El modo operativo de " + D.anios_seguimiento.join(" y ") + " es el seguimiento semanal: lo que el modelo dijo cada lunes y, cuando la semana ya pasó, los focos que hubo." : "") +
+      ((D.anios_seguimiento || []).length ? " El modo operativo de " + D.anios_seguimiento.join(" y ") + " muestra reconstrucciones calculadas al generar este visor. Los mapas emitidos se guardan en la carpeta semanal del proyecto." : "") +
       (D.fuentes_fijas ? " Se retiraron " + D.fuentes_fijas + " celdas con fuentes de calor fijas (hornos, antorchas de gas), que el satélite detecta todo el año y de noche." : "");
     $("pie").textContent = "Generado el " + D.generado.split("-").reverse().join("/") + " con el proyecto incendios_cochabamba (python -m incendios visor). Celdas de " +
       num(KM_CELDA * 1000, 0) + " m × " + num(M.celda * 111320 * COS, 0) + " m.";

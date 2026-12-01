@@ -10,6 +10,7 @@ CRISP-DM
     auditar       2. comprensión de los datos: inventario, problemas y figuras
     preparar      3. preparación: variables y muestra de entrenamiento
     modelar       4. modelado: entrena y compara modelos (--ablacion, --busqueda, --rehacer)
+    seleccionar   compara captura e incertidumbre en validación (--red incluye una red neuronal)
     evaluar       5. evaluación: métricas, figuras y reports/RESULTADOS.md
     entrenar      preparar + modelar + evaluar + visor, de una vez
     predecir      6. despliegue: mapa de riesgo de una semana (--fecha) o de un año (--anio)
@@ -32,6 +33,7 @@ COMANDOS = {
     "auditar": ("auditar", []),
     "preparar": ("preparar", []),
     "modelar": ("modelar", []),
+    "seleccionar": ("seleccionar", []),
     "evaluar": ("evaluar", []),
     "entrenar": ("entrenar", []),
     "predecir": ("predecir", []),

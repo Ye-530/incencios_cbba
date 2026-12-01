@@ -9,7 +9,7 @@ miden los kilómetros de camino en cada celda y de ahí salen tres variables fij
     vias_km_km2     kilómetros de vías y huellas por km² en un entorno de ~5,5 km
 
 OpenStreetMap es el estado actual: un camino abierto en 2023 aparece también al entrenar
-con 2016 (ver docs/decisiones.md).
+con 2016 (ver docs/metodologia/decisiones.md).
 """
 import gzip
 import json

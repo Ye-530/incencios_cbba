@@ -1,15 +1,12 @@
-# Notebooks
+# Cuadernos del proyecto
 
-Para explorar y graficar sin tocar el código del proyecto. Abra Jupyter desde la carpeta del
-proyecto (con el entorno activado) y empiece así:
+Abra [Riesgo de incendios en Cochabamba](01_problema/00_problema_y_recorrido.ipynb) para recorrer las seis fases de CRISP-DM. Cada cuaderno contiene el código, la interpretación y las salidas de su fase.
 
-```python
-from incendios import flujo, prediccion
+Desde la raíz del proyecto y con el entorno activado, ejecute:
 
-ctx = flujo.cargar_todo()                      # datos de data/raw y data/external
-r = prediccion.predecir(ctx, "2027-09-15", "estacional")
-mapa = ctx.a_malla(r["prob"])                   # probabilidad por celda de 500 m
+```shell
+python -m pip install -e ".[notebooks]"
+python -m jupyterlab notebooks
 ```
 
-Convención de nombres: `01_exploracion_focos.ipynb`, `02_mapas_por_zona.ipynb`… Lo que se
-vuelva parte del flujo pasa al paquete `incendios/`, no se queda en un notebook.
+Para ejecutar las celdas con matrices grandes, recupere los archivos con `git lfs pull`. En VS Code puede abrir los archivos directamente y seleccionar el kernel del proyecto.

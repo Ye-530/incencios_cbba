@@ -5,6 +5,8 @@ validación 2022–2023 (comparar algoritmos) y prueba 2024–2025 (resultado fi
 
     python -m incendios evaluar
 """
+from incendios.rutas import archivo_modelo
+
 import argparse
 import json
 import re
@@ -72,7 +74,7 @@ def comparar_calibracion(ctx, pru, val, tablas):
             crudo = np.asarray(p["pred"][f"gbm_{regimen}"])
             filas.append({"conjunto": conjunto, "modo": regimen, "probabilidad": USADA,
                           **ev.resumen_calibracion(crudo, y)})
-            ruta = ctx.rutas.modelos / f"calibrador_validacion_{regimen}.joblib"
+            ruta = archivo_modelo(ctx.rutas.modelos, "calibracion", f"calibrador_validacion_{regimen}.joblib")
             if conjunto == "prueba" and ruta.exists():
                 filas.append({"conjunto": conjunto, "modo": regimen, "probabilidad": DESCARTADA,
                               **ev.resumen_calibracion(joblib.load(ruta).aplicar(crudo), y)})
@@ -136,7 +138,7 @@ def importancias(ctx, tablas):
 def tabla_ablacion(ctx, val, tablas):
     """Qué se pierde en validación al quitar cada grupo de variables del modelo operativo."""
     carpeta = ctx.rutas.predicciones / "ablacion"
-    if not (carpeta / "y.npy").exists():
+    if not (carpeta / "y.npy").exists() or flujo.datos_cambiaron(carpeta, ctx.notas["huella"]):
         return None
     abl = ev.cargar_predicciones(carpeta)
     tabla = ev.tabla_modelos(abl)
@@ -163,7 +165,7 @@ def escribir_resultados(ctx, t_val, t_pru, clases, desg, imp, ablacion_t, series
     def tabla(t, columnas, formatos):
         return ev.tabla_md(t[columnas].reset_index(drop=True), formatos, TITULOS_MD)
 
-    seleccion = json.loads((ctx.rutas.modelos / "seleccion.json").read_text(encoding="utf-8"))
+    seleccion = json.loads(archivo_modelo(ctx.rutas.modelos, "metadatos", "seleccion.json").read_text(encoding="utf-8"))
     cols = ["descripcion", *COLUMNAS_MD]
     partes = [
         "# Resultados", "",
@@ -435,6 +437,9 @@ def main(argv=None):
     geo = ctx.rutas.geo
     limite = json.loads((geo / "cochabamba_limite.geojson").read_text(encoding="utf-8"))
     municipios_gj = json.loads((geo / "cochabamba_municipios.geojson").read_text(encoding="utf-8"))
+    for particion in ("validacion", "prueba"):
+        if flujo.datos_cambiaron(ctx.rutas.predicciones / particion, ctx.notas["huella"]):
+            raise ValueError("Predicciones de otra preparación. Ejecute preparar y modelar antes de evaluar.")
     val = ev.cargar_predicciones(ctx.rutas.predicciones / "validacion")
     pru = ev.cargar_predicciones(ctx.rutas.predicciones / "prueba")
 

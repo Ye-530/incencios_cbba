@@ -1,5 +1,6 @@
 {
  "clima": "clima_era5land_diario.csv.gz",
+ "preparacion": "historial-causal-v1",
  "retraso_clima": 5,
  "teselas": [
   "Copernicus_DSM_COG_10_S16_00_W065_00_DEM.tif",

@@ -231,7 +231,7 @@ def test_los_modelos_y_sus_versiones_van_a_la_carpeta_models(tmp_path):
     from incendios.rutas import Rutas
     rutas = Rutas.en(tmp_path)
     ruta = prediccion.guardar_versiones(rutas.modelos)
-    assert ruta == tmp_path / "models" / "versiones.json" and "scikit-learn" in ruta.read_text()
+    assert ruta == tmp_path / "models" / "metadatos" / "versiones.json" and "scikit-learn" in ruta.read_text()
     with pytest.raises(FileNotFoundError, match="entrenar"):
         prediccion.cargar_modelo(rutas.modelos, "operativo")
 
@@ -257,3 +257,14 @@ def test_avisa_si_no_hubo_satelite_el_fin_de_semana_anterior(ctx_sintetico, mode
     avisos = prediccion.predecir(ctx, "2019-09-11", "operativo", modelo=modelo_operativo)["avisos"]
     assert len(avisos) == 1 and "07/09" in avisos[0] and "08/09" in avisos[0]
     assert prediccion.predecir(ctx_sintetico, "2019-09-11", "operativo", modelo=modelo_operativo)["avisos"] == []
+
+
+def test_el_modelo_historico_recupera_su_preparacion(ctx_sintetico, muestra_sintetica):
+    historico = ctx_sintetico.para_modelo_historico
+    assert "preparacion" not in historico.notas["huella"]
+    assert "preparacion" in ctx_sintetico.notas["huella"]
+    modelo = modelos.entrenar("gbm", "operativo", muestra_sintetica, historico, rapido=True)
+    directo = prediccion.predecir(historico, "2019-09-11", "operativo", modelo=modelo)
+    compatible = prediccion.predecir(ctx_sintetico, "2019-09-11", "operativo", modelo=modelo)
+    np.testing.assert_array_equal(directo["prob"], compatible["prob"])
+    assert compatible["avisos"] == directo["avisos"]

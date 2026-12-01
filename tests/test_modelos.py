@@ -158,3 +158,11 @@ def test_el_ensamble_es_un_clasificador_para_scikit_learn():
     from sklearn.base import is_classifier
     X, y = datos()
     assert is_classifier(modelos.Ensamble([modelos.crear("gbm", rapido=True).fit(X, y)]))
+
+
+def test_tasa_de_muestreo_solo_usa_las_semanas_de_ajuste():
+    muestra = {"semana": np.array([0, 0, 0, 1, 1]), "y": np.array([0, 0, 1, 0, 1])}
+    ajuste = muestra["semana"] == 0
+    assert modelos.tasa_neg_del_ajuste(muestra, ajuste, 10) == 2 / 9
+    muestra["y"][~ajuste] = 0
+    assert modelos.tasa_neg_del_ajuste(muestra, ajuste, 10) == 2 / 9

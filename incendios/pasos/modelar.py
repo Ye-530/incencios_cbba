@@ -12,7 +12,7 @@ que la ablación, para que sus comparaciones sean parejas.
     python -m incendios modelar --rehacer    # no reutiliza nada de corridas anteriores
 
 Si cambiaron el clima, el relieve, la cobertura o las capas extra desde la última corrida
-(lo dice models/huella.json), se reentrena todo aunque no se pida --rehacer.
+(lo dice models/metadatos/huella.json), se reentrena todo aunque no se pida --rehacer.
 """
 import argparse
 import json
@@ -23,6 +23,7 @@ import joblib
 import numpy as np
 
 from incendios import clima, config, flujo, modelos, prediccion
+from incendios.rutas import archivo_modelo
 from incendios.muestreo import Calibrador
 from incendios.variables import REGIMENES
 
@@ -42,7 +43,6 @@ CANDIDATOS = {
     "compacto_regularizado": {"excluir": CLIMA_RESTO, "min_samples_leaf": 500, "l2_regularization": 5.0},
 }
 PREDETERMINADO = "clima_compacto"
-FRACCION_BUSQUEDA = 0.5      # la búsqueda usa la mitad de las filas de entrenamiento
 
 
 def reloj(t0):
@@ -71,19 +71,23 @@ def separar(candidato):
 
 def elegir_parametros(ctx, muestra, entrena, valida, carpeta, buscar, rehacer):
     """Variante y número de árboles del GBM, elegidos con validación posterior en el tiempo."""
-    ruta = carpeta / "seleccion.json"
+    ruta = archivo_modelo(carpeta, "metadatos", "seleccion.json")
     if ruta.exists() and not rehacer and not buscar:
-        return json.loads(ruta.read_text(encoding="utf-8"))
-    seleccion = {"variante": PREDETERMINADO, "busqueda": []}
+        previa = json.loads(ruta.read_text(encoding="utf-8"))
+        if previa.get("preparacion") == config.VERSION_PREPARACION:
+            return previa
+    # Estas capas describen el pasado con ediciones posteriores y sin archivo de publicación.
+    grupos = ctx.constructor.grupos("operativo")
+    sin_edicion_historica = [v for g in config.GRUPOS_SIN_EDICION_HISTORICA for v in grupos.get(g, [])]
+    seleccion = {"variante": PREDETERMINADO, "busqueda": [], "preparacion": config.VERSION_PREPARACION}
     if buscar:
-        rng = np.random.default_rng(config.SEMILLA)
-        parte = entrena & (rng.random(len(entrena)) < FRACCION_BUSQUEDA)
-        print(f"Búsqueda de variantes (régimen operativo, {parte.sum():,} filas de entrenamiento):")
+        print(f"Búsqueda de variantes (régimen operativo, {entrena.sum():,} filas de entrenamiento):")
         for nombre, candidato in CANDIDATOS.items():
             t0 = time.time()
             parametros, excluir = separar(candidato)
+            excluir += sin_edicion_historica
             n_iter, historial = modelos.iteraciones_con_parada(
-                "operativo", muestra, ctx, parte, valida, verboso=False, excluir=excluir, **parametros)
+                "operativo", muestra, ctx, entrena, valida, verboso=False, excluir=excluir, **parametros)
             mejor = min(historial, key=lambda h: h["perdida"])
             seleccion["busqueda"].append({"variante": nombre, "n_iter": n_iter, "perdida": mejor["perdida"],
                                           "pr_auc_muestra": mejor["pr_auc_muestra"],
@@ -93,6 +97,7 @@ def elegir_parametros(ctx, muestra, entrena, valida, carpeta, buscar, rehacer):
         seleccion["variante"] = min(seleccion["busqueda"], key=lambda b: b["perdida"])["variante"]
         print(f"  elegida: {seleccion['variante']}")
     seleccion["parametros"], seleccion["excluir"] = separar(CANDIDATOS[seleccion["variante"]])
+    seleccion["excluir"] += sin_edicion_historica
     for regimen in REGIMENES:
         t0 = time.time()
         print(f"Número de árboles, régimen {regimen}:")
@@ -101,6 +106,7 @@ def elegir_parametros(ctx, muestra, entrena, valida, carpeta, buscar, rehacer):
             excluir=excluir_en(ctx, regimen, seleccion["excluir"]), **seleccion["parametros"])
         seleccion[regimen] = {"n_iter": n_iter, "historial": historial}
         print(f"  -> {n_iter} árboles ({reloj(t0)})", flush=True)
+    ruta = archivo_modelo(carpeta, "metadatos", "seleccion.json", escribir=True)
     ruta.write_text(json.dumps(seleccion, indent=1), encoding="utf-8")
     return seleccion
 
@@ -108,7 +114,7 @@ def elegir_parametros(ctx, muestra, entrena, valida, carpeta, buscar, rehacer):
 def modelos_finales_desactualizados(ctx):
     """¿Algún modelo final se entrenó con otras variables que las que arma el código ahora?"""
     for regimen in REGIMENES:
-        ruta = ctx.rutas.modelos / f"final_{regimen}.joblib"
+        ruta = archivo_modelo(ctx.rutas.modelos, "despliegue", f"final_{regimen}.joblib")
         if not ruta.exists():
             continue
         try:
@@ -196,6 +202,29 @@ def ablacion(ctx, muestra, filas, seleccion, rehacer):
     flujo.anotar_huella(dir_pred, ctx.notas["huella"])
 
 
+def guardar_finales(ctx, muestra, todo, seleccion, rehacer):
+    dir_modelos = ctx.rutas.modelos
+    # C. modelos finales con todos los años. Su probabilidad es la del modelo corregida por el
+    # muestreo, sin recalibrar: la recalibración isotónica ajustada con los dos años de validación
+    # copiaba el nivel de esos años y empeoró en la prueba (`evaluar` mide las dos opciones).
+    print("\n== Fase final: modelos para predecir ==")
+    carpeta_val = ctx.rutas.predicciones / "validacion"
+    for regimen in REGIMENES:
+        joblib.dump(Calibrador().ajustar(np.load(carpeta_val / f"pred_gbm_{regimen}.npy").ravel(),
+                                         np.load(carpeta_val / "y.npy").ravel()),
+                    archivo_modelo(dir_modelos, "calibracion", f"calibrador_validacion_{regimen}.joblib", escribir=True))
+
+        def fabrica(r=regimen):
+            m = modelos.entrenar("gbm", r, muestra, ctx, filas=todo, n_iter=seleccion[r]["n_iter"],
+                                 excluir=excluir_en(ctx, r, seleccion["excluir"]), semillas=config.SEMILLAS_GBM,
+                                 **seleccion["parametros"])
+            m.info["anios"] = [config.ANIOS_ENTRENA[0], config.ANIOS_PRUEBA[1]]
+            return m
+        entrenar_o_cargar(archivo_modelo(dir_modelos, "despliegue", f"final_{regimen}.joblib", escribir=True), rehacer, fabrica)
+    prediccion.guardar_versiones(ctx.rutas.modelos)
+    flujo.anotar_huella(dir_modelos / "metadatos", ctx.notas["huella"])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--busqueda", action="store_true", help="probar variantes del GBM (variables y parámetros)")
@@ -210,9 +239,10 @@ def main(argv=None):
                                (config.ANIOS_ENTRENA, config.ANIOS_VALIDA, config.ANIOS_PRUEBA))
     dir_modelos = ctx.rutas.modelos
     dir_modelos.mkdir(parents=True, exist_ok=True)
-    rehacer = args.rehacer
+    # Una búsqueda nueva puede cambiar columnas e iteraciones incluso con los mismos datos.
+    rehacer = args.rehacer or args.busqueda
     if not rehacer and any(dir_modelos.rglob("*.joblib")) and (
-            flujo.datos_cambiaron(dir_modelos, ctx.notas["huella"]) or modelos_finales_desactualizados(ctx)):
+            flujo.datos_cambiaron(archivo_modelo(dir_modelos, "metadatos", "huella.json").parent, ctx.notas["huella"]) or modelos_finales_desactualizados(ctx)):
         print("Los datos o las variables cambiaron desde la última corrida (clima, relieve, cobertura, capas "
               "extra, satélites o código de las variables): se reentrena todo.")
         rehacer = True
@@ -223,30 +253,11 @@ def main(argv=None):
     fase(ctx, muestra, entrena, config.ANIOS_VALIDA, modelos.NOMBRES, seleccion, "validacion", rehacer)
     if args.ablacion:
         ablacion(ctx, muestra, entrena, seleccion, rehacer)
-    # B. el algoritmo elegido (GBM, promedio de config.SEMILLAS_GBM) y las líneas base, sobre los años de prueba
-    fase(ctx, muestra, entrena | valida, config.ANIOS_PRUEBA, ("gbm",), seleccion, "prueba", rehacer,
+    # B. comparar boosting, bosque y líneas base en las mismas semanas de prueba
+    fase(ctx, muestra, entrena | valida, config.ANIOS_PRUEBA, ("gbm", "bosque"), seleccion, "prueba", rehacer,
          semillas=config.SEMILLAS_GBM)
 
-    # C. modelos finales con todos los años. Su probabilidad es la del modelo corregida por el
-    # muestreo, sin recalibrar: la recalibración isotónica ajustada con los dos años de validación
-    # copiaba el nivel de esos años y empeoró en la prueba (`evaluar` mide las dos opciones).
-    print("\n== Fase final: modelos para predecir ==")
-    todo = entrena | valida | prueba
-    carpeta_val = ctx.rutas.predicciones / "validacion"
-    for regimen in REGIMENES:
-        joblib.dump(Calibrador().ajustar(np.load(carpeta_val / f"pred_gbm_{regimen}.npy").ravel(),
-                                         np.load(carpeta_val / "y.npy").ravel()),
-                    dir_modelos / f"calibrador_validacion_{regimen}.joblib")
-
-        def fabrica(r=regimen):
-            m = modelos.entrenar("gbm", r, muestra, ctx, filas=todo, n_iter=seleccion[r]["n_iter"],
-                                 excluir=excluir_en(ctx, r, seleccion["excluir"]), semillas=config.SEMILLAS_GBM,
-                                 **seleccion["parametros"])
-            m.info["anios"] = [config.ANIOS_ENTRENA[0], config.ANIOS_PRUEBA[1]]
-            return m
-        entrenar_o_cargar(dir_modelos / f"final_{regimen}.joblib", rehacer, fabrica)
-    prediccion.guardar_versiones(ctx.rutas.modelos)
-    flujo.anotar_huella(dir_modelos, ctx.notas["huella"])
+    guardar_finales(ctx, muestra, entrena | valida | prueba, seleccion, rehacer)
     print(f"\nModelos en {dir_modelos}  (total {reloj(inicio)})")
 
 

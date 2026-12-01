@@ -21,6 +21,17 @@ ARCHIVO_CLIMA_NATIVO = "clima_suelo_diario_cochabamba_malla_nativa.csv"
 ARCHIVO_CLIMA_ERA5 = "clima_era5land_diario.csv.gz"
 
 
+def archivo_modelo(carpeta, grupo, nombre, *, escribir=False):
+    """Ubicación por finalidad; permite abrir archivos anteriores a la reorganización."""
+    carpeta = Path(carpeta)
+    destino = carpeta / grupo / nombre
+    if escribir:
+        destino.parent.mkdir(parents=True, exist_ok=True)
+    elif not destino.exists() and (carpeta / nombre).is_file():
+        return carpeta / nombre
+    return destino
+
+
 @dataclass(frozen=True)
 class Rutas:
     datos: Path        # tiene raw/ y external/
@@ -54,7 +65,11 @@ class Rutas:
     @property
     def focos(self):
         """Carpetas con CSV de focos: los originales y los que se bajan, se leen juntos."""
-        return (self.raw / "focos", self.focos_bajados)
+        carpeta = self.raw / "detecciones_anuales_bolivia"
+        anterior = self.raw / "focos"
+        if not carpeta.is_dir() and anterior.is_dir():
+            carpeta = anterior
+        return (carpeta, self.focos_bajados)
 
     @property
     def focos_bajados(self):
@@ -78,7 +93,7 @@ class Rutas:
 
     @property
     def fuegos_originales(self):
-        return self.raw / "fires"
+        return self.raw / "historicos_cochabamba"
 
     @property
     def clima_power(self):

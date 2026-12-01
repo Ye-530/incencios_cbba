@@ -199,16 +199,16 @@ def figura_suelo(crudo, ruta):
     for anio, serie in d.groupby(d.index.year):
         if anio == 2020:
             continue
-        ax.plot(serie.index.dayofyear, serie.to_numpy(), color=g.GRIS_CONTEXTO, linewidth=0.9, alpha=0.8)
+        ax.plot(serie.index.day_of_year, serie.to_numpy(), color=g.GRIS_CONTEXTO, linewidth=0.9, alpha=0.8)
     if 2020 in set(d.index.year):
         s = d[d.index.year == 2020]
-        ax.plot(s.index.dayofyear, s.to_numpy(), color=g.NARANJA, linewidth=2.0)
-        salto = pd.Timestamp("2020-06-04").dayofyear
+        ax.plot(s.index.day_of_year, s.to_numpy(), color=g.NARANJA, linewidth=2.0)
+        salto = pd.Timestamp("2020-06-04").day_of_year
         ax.annotate("4 de junio de 2020:\nla lluvia registrada salta a 704 mm en un día",
                     xy=(salto + 1, float(s.loc["2020-06-05"])), xytext=(salto + 28, float(s.max()) + 0.015),
                     fontsize=8.5, color=g.TINTA, va="center",
                     arrowprops={"arrowstyle": "-", "color": g.TINTA_2, "linewidth": 0.8})
-        ax.text(s.index.dayofyear[-1] + 3, float(s.iloc[-1]), "2020", color=g.TINTA, fontsize=9, va="center")
+        ax.text(s.index.day_of_year[-1] + 3, float(s.iloc[-1]), "2020", color=g.TINTA, fontsize=9, va="center")
     ax.set_xticks([1, 60, 121, 182, 244, 305], ["ene", "mar", "may", "jul", "sep", "nov"])
     ax.set_xlim(1, 380)
     ax.set_ylabel("Humedad del suelo en la zona de raíces (0–1)")

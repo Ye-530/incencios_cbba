@@ -247,3 +247,12 @@ def test_con_muchas_series_los_pesos_son_dispersos_e_iguales_a_los_densos():
     assert sparse.issparse(dispersos) and dispersos.dtype == np.float32
     assert dispersos.nnz == 4 * 500
     assert np.allclose(dispersos.toarray(), densos, atol=1e-6)
+
+
+def test_un_dia_posterior_no_rellena_huecos_del_pasado():
+    df = diario("Cercado", -17.4, -66.2, inicio="2019-01-01", fin="2019-01-05")
+    df.loc[[0, 2], "temp_max"] = np.nan
+    df.loc[3, "temp_max"] = 99.
+    limpio, _ = clima.limpiar_clima(df)
+    assert np.isnan(limpio["temp_max"].iloc[0])
+    assert limpio["temp_max"].iloc[2] == limpio["temp_max"].iloc[1] == 22.

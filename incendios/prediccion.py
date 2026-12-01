@@ -7,8 +7,9 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from .rutas import archivo_modelo
 from . import config, focos as mod_focos
-from .flujo import huellas_distintas
+from .flujo import cargar_todo, huellas_distintas
 from .modelos import variables_de_entrenamiento
 from .evaluacion import clases_de_riesgo
 from .geotiff import escribir_geotiff
@@ -26,13 +27,13 @@ def guardar_versiones(dir_modelos):
     carpeta.mkdir(parents=True, exist_ok=True)
     versiones = {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
                  "scikit-learn": sklearn.__version__, "joblib": joblib.__version__}
-    ruta = carpeta / "versiones.json"
+    ruta = archivo_modelo(carpeta, "metadatos", "versiones.json", escribir=True)
     ruta.write_text(json.dumps(versiones, indent=1), encoding="utf-8")
     return ruta
 
 
 def _versiones_de_entrenamiento(dir_modelos):
-    ruta = Path(dir_modelos) / "versiones.json"
+    ruta = archivo_modelo(dir_modelos, "metadatos", "versiones.json")
     return json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else {}
 
 
@@ -42,7 +43,7 @@ def cargar_modelo(dir_modelos, modo):
     import warnings
 
     import sklearn
-    ruta = Path(dir_modelos) / f"final_{modo}.joblib"
+    ruta = archivo_modelo(dir_modelos, "despliegue", f"final_{modo}.joblib")
     if not ruta.exists():
         raise FileNotFoundError(f"No existe {ruta}. Entrene el modelo: python -m incendios entrenar")
     entrenado = _versiones_de_entrenamiento(dir_modelos).get("scikit-learn")
@@ -63,6 +64,17 @@ def cargar_modelo(dir_modelos, modo):
     return modelo
 
 
+def usa_preparacion_historica(modelo):
+    huella = getattr(modelo, "info", {}).get("huella") or {}
+    return "clima" in huella and "preparacion" not in huella
+
+
+def cargar_para_prediccion(rutas, modo, *, verboso=True):
+    modelo = cargar_modelo(rutas.modelos, modo)
+    ctx = cargar_todo(rutas, verboso=verboso, historico=usa_preparacion_historica(modelo))
+    return ctx, modelo
+
+
 def predecir(ctx, fecha, modo="estacional", modelo=None):
     """Riesgo de la semana (lunes a domingo) que contiene `fecha`.
 
@@ -76,6 +88,8 @@ def predecir(ctx, fecha, modo="estacional", modelo=None):
     modelo = modelo or cargar_modelo(ctx.rutas.modelos, modo)
     if modelo.regimen != modo:
         raise ValueError(f"El modelo es de modo '{modelo.regimen}' y se pidió modo '{modo}'")
+    if usa_preparacion_historica(modelo) and ctx.notas.get("huella", {}).get("preparacion"):
+        ctx = ctx.para_modelo_historico
     c = ctx.constructor
     semana = semana_de_fecha(fecha)
     info = info_semana(semana)

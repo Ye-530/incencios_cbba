@@ -2,6 +2,7 @@
 import json
 import os
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -23,7 +24,7 @@ _CLIMA_POR_FUENTE = {"auto": ("clima_era5", "clima_power_nativo", "clima_power")
                      "era5": ("clima_era5",),
                      "power": ("clima_power_nativo", "clima_power")}
 # Partes de la huella que, si cambian, obligan a reentrenar (focos más recientes no).
-CLAVES_HUELLA_MODELO = ("clima", "teselas", "capas", "variables", "satelites")
+CLAVES_HUELLA_MODELO = ("clima", "teselas", "capas", "variables", "satelites", "preparacion", "retraso_clima")
 # Claves que las huellas anteriores no tenían: si falta en alguna de las dos, no se compara (así un modelo
 # anterior no se reentrena solo por no tenerlas; los que se entrenen desde ahora sí las comparan).
 _CLAVES_NUEVAS = ("variables", "satelites")
@@ -128,6 +129,11 @@ class Contexto:
     def n(self):
         return len(self.idx)
 
+    @cached_property
+    def para_modelo_historico(self):
+        """Reconstruye una vez las variables con que se ajustó el modelo anterior."""
+        return cargar_todo(self.rutas, self.malla, verboso=False, historico=True)
+
     def semana_valida(self, semana):
         """Semana con satélite suficiente, ella y la anterior (la anterior alimenta el fuego reciente)."""
         return (1 <= semana < self.n_semanas
@@ -184,7 +190,7 @@ def cargar_estaticas(malla, rutas, verboso=True):
     return est
 
 
-def cargar_todo(rutas=None, malla=None, verboso=True):
+def cargar_todo(rutas=None, malla=None, verboso=True, *, historico=False):
     """Lee los datos y deja listo el constructor de variables."""
     rutas = rutas or Rutas.del_proyecto()
     malla = malla or malla_cochabamba()
@@ -222,7 +228,13 @@ def cargar_todo(rutas=None, malla=None, verboso=True):
     detecciones, conteo = mod_focos.cargar_focos(rutas.focos, malla)
     vegetacion = mod_focos.filtrar_vegetacion(detecciones)
     # hornos, chimeneas y antorchas de gas que FIRMS entrega como "vegetación": fuera
-    fuentes = mod_focos.fuentes_persistentes(vegetacion)
+    referencia = vegetacion["fecha"].dt.year.between(*config.ANIOS_REFERENCIA)
+    fuentes = mod_focos.fuentes_persistentes(vegetacion if historico else vegetacion.loc[referencia])
+    retiradas = vegetacion[vegetacion["celda"].isin(fuentes["celda"])].copy()
+    retiradas["semana"] = semana_de_fecha(retiradas["fecha"])
+    totales = retiradas.groupby("celda").agg(detecciones=("fecha", "size"), semanas=("semana", "nunique"))
+    fuentes = fuentes.rename(columns={"semanas": "semanas_referencia", "detecciones": "detecciones_referencia"})
+    fuentes = fuentes.join(totales, on="celda")
     vegetacion = mod_focos.quitar_fuentes(vegetacion, fuentes)
     fila_f, col_f = np.divmod(fuentes["celda"].to_numpy(dtype=np.int64), malla.ncols)
     fuentes = fuentes.assign(
@@ -232,7 +244,8 @@ def cargar_todo(rutas=None, malla=None, verboso=True):
     n_semanas = int(semana_de_fecha(conteo.index[-1])) + 1
     dias_obs = mod_focos.dias_observados(conteo, n_semanas)
 
-    clima = ClimaSemanal.desde_csv(ruta_clima)
+    anios_normales = (2012, 2021) if historico else config.ANIOS_REFERENCIA
+    clima = ClimaSemanal.desde_csv(ruta_clima, anios_normales, historico=historico)
     pesos = pesos_idw(LON.ravel()[idx], LAT.ravel()[idx], clima.tabla["lon_c"], clima.tabla["lat_c"])
     extra = CapasExtra.desde_carpeta(rutas.capas, malla) if capas_activadas() else None
     # focos por día (para el fuego de los últimos días antes de cada lunes)
@@ -260,6 +273,7 @@ def cargar_todo(rutas=None, malla=None, verboso=True):
         # con qué datos se construyó todo: si cambian, hay que volver a entrenar
         "huella": {
             "clima": ruta_clima.name,
+            **({} if historico else {"preparacion": config.VERSION_PREPARACION}),
             "retraso_clima": clima.retraso,
             "teselas": sorted(nombre for nombre, _ in json.loads(_firma_teselas(rutas))),
             "focos_hasta": str(conteo.index[-1].date()),
@@ -424,7 +438,7 @@ def guardar_muestra(muestra, ctx, carpeta):
     return info
 
 
-def cargar_muestra(carpeta, ctx=None):
+def cargar_muestra(carpeta, ctx=None, *, mmap_mode=None):
     """Lee la muestra de `preparar`. Con `ctx`, verifica que se armó con las mismas variables."""
     carpeta = Path(carpeta)
     if not (carpeta / "muestra_X.npy").exists():
@@ -437,7 +451,9 @@ def cargar_muestra(carpeta, ctx=None):
             f"La muestra de {carpeta} se armó con otras variables (nuevas: {sorted(ahora - antes)[:6]}, "
             f"que ya no están: {sorted(antes - ahora)[:6]}). Cambiaron las capas o el clima: vuelva a "
             f"ejecutar: python -m incendios preparar")
-    muestra = {"X": np.load(carpeta / "muestra_X.npy"), "tasa_neg": info["tasa_neg"]}
+    if ctx is not None and huellas_distintas(info["notas"].get("huella", {}), ctx.notas["huella"]):
+        raise ValueError("La muestra corresponde a otra preparación. Ejecute python -m incendios preparar.")
+    muestra = {"X": np.load(carpeta / "muestra_X.npy", mmap_mode=mmap_mode), "tasa_neg": info["tasa_neg"]}
     with np.load(carpeta / "muestra_meta.npz") as meta:
         muestra.update({k: meta[k] for k in meta.files})
     return muestra, info

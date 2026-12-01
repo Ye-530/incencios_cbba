@@ -22,10 +22,16 @@ ANIOS_ENTRENA = (2015, 2021)
 ANIOS_VALIDA = (2022, 2023)
 ANIOS_PRUEBA = (2024, 2025)
 
+# Referencia cerrada antes de la primera semana ISO de entrenamiento.
+ANIOS_REFERENCIA = (2012, 2013)
+VERSION_PREPARACION = "historial-causal-v1"
+GRUPOS_SIN_EDICION_HISTORICA = ("cobertura", "poblacion", "caminos", "uso_suelo",
+                                  "deforestacion", "quemas_previas")
+
 NEG_POR_SEMANA = 4000   # negativos muestreados por semana (caso-control)
 SEMILLA = 42
 # Los modelos de prueba y los finales promedian un GBM por semilla: el promedio fue igual o mejor
-# que la mejor semilla sola en dos períodos de validación (docs/experimentos-2026-11-25.md).
+# que la mejor semilla sola en dos períodos de validación (docs/experimentos/experimentos-2026-11-25.md).
 SEMILLAS_GBM = (SEMILLA, 7, 2026)
 MIN_DIAS_OBSERVADOS = 4  # una semana con menos días de satélite no se usa para entrenar ni evaluar
 

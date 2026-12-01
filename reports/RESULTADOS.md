@@ -1,4 +1,6 @@
-# Resultados
+# Resultados de la corrida histórica
+
+La comparación actualizada de bosque y boosting se encuentra en el [cuaderno de evaluación](../notebooks/05_evaluacion/04_evaluacion.ipynb) y su [tabla de prueba](tablas/revision_temporal/modelos_prueba.csv).
 
 Generado por `python -m incendios evaluar`. Todas las métricas se calculan sobre la malla completa (185.072 celdas por semana, prior real).
 

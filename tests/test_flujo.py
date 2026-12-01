@@ -322,3 +322,39 @@ def test_las_predicciones_guardadas_solo_valen_con_la_misma_huella(ctx, tmp_path
     vieja = {k: v for k, v in huella.items() if k not in ("variables", "satelites")}
     flujo.anotar_huella(tmp_path, vieja)
     assert not flujo.predicciones_vigentes(tmp_path, huella, ["gbm"])          # huella de una versión anterior
+
+
+def test_muestra_anterior_a_la_correccion_requiere_regenerarse(tmp_path, ctx_sintetico, muestra_sintetica):
+    flujo.guardar_muestra(muestra_sintetica, ctx_sintetico, tmp_path)
+    archivo = tmp_path / "muestra_info.json"
+    import json
+    info = json.loads(archivo.read_text(encoding="utf-8"))
+    del info["notas"]["huella"]["preparacion"]
+    archivo.write_text(json.dumps(info), encoding="utf-8")
+    with pytest.raises(ValueError, match="preparar"):
+        flujo.cargar_muestra(tmp_path, ctx_sintetico)
+
+
+def test_reorganizar_los_focos_conserva_tabla_ajuste_y_prediccion(tmp_path):
+    from incendios import modelos, prediccion
+    from incendios.rutas import Rutas
+    from tests import mundo
+
+    rutas = Rutas.en(mundo.crear(tmp_path))
+    nueva = rutas.focos[0]
+    anterior = rutas.raw / "focos"
+    nueva.rename(anterior)
+
+    def ejecutar():
+        ctx = flujo.cargar_todo(rutas, malla=mundo.MALLA, verboso=False)
+        muestra = flujo.construir_muestra(ctx, ctx.semanas_utiles(2015, 2017), 300, verboso=False)
+        modelo = modelos.entrenar("gbm", "operativo", muestra, ctx, rapido=True)
+        mapa = prediccion.predecir(ctx, "2019-09-11", "operativo", modelo=modelo)
+        return muestra, mapa["prob"]
+
+    datos_antes, mapa_antes = ejecutar()
+    anterior.rename(nueva)
+    datos_despues, mapa_despues = ejecutar()
+    for campo in datos_antes:
+        np.testing.assert_array_equal(datos_antes[campo], datos_despues[campo])
+    np.testing.assert_array_equal(mapa_antes, mapa_despues)

@@ -4,8 +4,8 @@ Genera reports/visor_riesgo.html (un solo archivo, sin servidor ni internet para
   · modo operativo, 2024–2025: lo que el modelo habría dicho cada semana, con los focos que hubo;
   · modo estacional, 2024–2025: ídem;
   · modo estacional, año siguiente y subsiguiente al último con datos: calendario de riesgo;
-  · modo operativo después de la prueba (seguimiento): lo que el modelo final dijo cada semana
-    con los datos de ese momento, y los focos que hubo cuando la semana ya pasó.
+  · modo operativo después de la prueba (seguimiento): reconstrucciones calculadas con el modelo final
+    y los datos disponibles al generar el visor, y los focos que hubo cuando la semana ya pasó.
 
     python -m incendios visor
     python -m incendios visor --solo-contenido pagina.html   además, la página sin la cabecera
@@ -82,6 +82,22 @@ def contornos(geojson, malla, decimales=1):
                 anillos.append(puntos[conservar].ravel().tolist())
         salida.append(anillos)
     return salida
+
+
+def mapas_archivados(carpeta):
+    """Índice de mapas guardados por semana y modo, relativo al HTML de reports."""
+    mapas = {}
+    for resumen in sorted(carpeta.glob("*/*.json")):
+        fecha = resumen.parent.name
+        try:
+            date.fromisoformat(fecha)
+        except ValueError:
+            continue
+        for modo in ("operativo", "estacional"):
+            mapa = resumen.with_suffix(".png")
+            if resumen.stem == f"riesgo_{modo}_{fecha}" and mapa.is_file():
+                mapas[f"{modo}_{fecha}"] = mapa.relative_to(carpeta.parent).as_posix()
+    return mapas
 
 
 def opciones(argv=None):
@@ -168,6 +184,7 @@ def main(argv=None):
         "contorno_municipios": contornos(municipios_gj, m),
         "contorno_departamento": contornos(limite_gj, m),
         "series": series,
+        "mapas_archivados": mapas_archivados(ctx.rutas.semanal),
         "anios_prueba": list(config.ANIOS_PRUEBA),
         "anios_futuros": futuros,
         "anios_seguimiento": seguimiento,

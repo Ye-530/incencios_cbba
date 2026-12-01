@@ -3,6 +3,8 @@
 Sistema de machine learning que, dada una fecha, entrega el mapa de riesgo de incendio del
 departamento de Cochabamba para esa semana, en celdas de unos 500 m, siguiendo CRISP-DM.
 
+**Trabajar en Jupyter:** abra el [cuaderno inicial del proyecto](notebooks/01_problema/00_problema_y_recorrido.ipynb). Desde allí puede recorrer las seis fases de CRISP-DM, ejecutar el análisis, entrenar candidatos y generar un mapa.
+
 - **Modo estacional:** cualquier fecha futura. Usa relieve, cobertura, historial de focos hasta el
   año anterior y época del año.
 - **Modo operativo:** la semana que empieza. Suma el clima y los focos hasta el domingo previo,
@@ -10,11 +12,28 @@ departamento de Cochabamba para esa semana, en celdas de unos 500 m, siguiendo C
 - **Actualización semanal:** baja los datos nuevos, reentrena si cambiaron las fuentes y predice
   la semana; ver [Actualización semanal](#actualización-semanal).
 
-Los resultados medidos están en [`reports/RESULTADOS.md`](reports/RESULTADOS.md). En 2024–2025, años
-que el modelo no vio, señalar cada semana el 5 % del territorio con mayor riesgo capturó el 40,6 % de
-las celdas con fuego (modo operativo) y el 32,8 % (modo estacional); la recurrencia histórica sola capturó
-el 27 % y un modelo por provincia, el 8,5 %. Qué se probó para llegar ahí, y qué no sirvió, está en
-[`docs/experimentos-2026-11-25.md`](docs/experimentos-2026-11-25.md).
+En las 98 semanas de prueba de 2024–2025, vigilar el 5 % de las celdas cada semana permitió localizar el 40,06 % de las celdas-semana con detección con el bosque operativo y el 39,16 % con el boosting operativo. La comparación retrospectiva y su gráfica están en el [cuaderno de evaluación](notebooks/05_evaluacion/04_evaluacion.ipynb).
+
+## Comparar candidatos para la vigilancia semanal
+
+`python -m incendios seleccionar` compara los mapas operativos guardados de 2022–2023 en la malla completa.
+Para un presupuesto semanal del 5 % del territorio, informa la captura total y la de focos nuevos, la
+relación entre celdas esperadas y observadas, y diferencias frente al GBM con 4.000 remuestreos pareados
+de semanas. Los intervalos describen variación entre semanas y pueden ser optimistas si varias semanas
+pertenecen a un mismo episodio de fuego.
+
+`python -m incendios seleccionar --red --cultivos` añade dos ensayos retrospectivos (2020–2021 y
+2022–2023). Compara un GBM de tres semillas, un bosque aleatorio, una red neuronal tabular de 32 unidades
+y el GBM con distancia a zonas agrícolas de MapBiomas. La distancia se calcula en celdas desde áreas
+con al menos 25 % de cobertura agrícola. El ensayo aplica dos años de desfase; la fecha efectiva de
+publicación de cada edición debe verificarse para una implantación operativa.
+
+Cada ensayo entrena con los años anteriores, todas las filas de la muestra preparada para esos años. Evalúa todos
+los positivos y la muestra guardada de negativos con pesos por semana. Estos resultados aproximan la captura
+en toda la malla. Las variantes comparten filas, fechas y exclusiones. Los pilotos usan parámetros fijos y excluyen las capas sin edición histórica verificable, salvo la distancia agrícola en su ensayo exploratorio. Los modelos operativos se conservan durante los ensayos.
+Para reproducirlos, las matrices de Git LFS deben estar descargadas (`git lfs pull`).
+
+
 
 ## Estructura
 
@@ -34,7 +53,7 @@ incendios_cochabamba/
 ├── incendios/          el paquete: malla, rásteres, focos, clima, variables, modelos, métricas…
 │   └── pasos/          un módulo por comando (auditar, preparar, modelar, evaluar, predecir…)
 ├── tests/              pruebas automáticas
-├── docs/               diseño, planes y decisiones tomadas (decisiones.md)
+├── docs/               diseño, planes y decisiones metodológicas y experimentos
 ├── credenciales.json   sus claves (no se comparte; está fuera de git)
 └── pyproject.toml      dependencias e instalación
 ```
@@ -89,15 +108,13 @@ proyecto instalado con `pip install -e`). `diagnostico` es `descargar.py` sin op
 \* En una PC de 2 núcleos y 8 GB de RAM, medido antes de que los modelos de prueba y los finales
 promediaran tres semillas (25-nov-2026). Eso suma ocho GBM a `modelar` y hace más lenta la importancia
 por permutación de `evaluar`: cuente con unos 20 a 30 minutos más en `entrenar`. Sin `--busqueda`,
-`modelar` usa la variante ya elegida (`models/seleccion.json`) y tardaba unos 37 min; sin `--ablacion`,
+`modelar` usa la variante ya elegida (`models/metadatos/seleccion.json`) y tardaba unos 37 min; sin `--ablacion`,
 unos 28 min.
 
 `models/` ya trae los modelos entrenados: puede ir directo a `predecir`. `evaluar` y `visor` necesitan
-las predicciones de prueba que deja `modelar` en `data/processed/` (unos 300 MB que no vienen en el
-repositorio): se crean al entrenar. Tampoco viene la muestra de entrenamiento (~1 GB): la arma
-`preparar` en unos minutos. Si las predicciones guardadas son de otro modelo o de otros datos, `modelar`
+las predicciones en `data/processed/`. Para recuperar los datos descargados, la muestra de entrenamiento, los modelos y las predicciones desde el repositorio, instale Git LFS y ejecute `git lfs pull` después de clonar. Si las predicciones guardadas son de otro modelo o de otros datos, `modelar`
 las vuelve a calcular solo, y `visor` lo avisa. Los modelos guardados dependen de la versión de scikit-learn con que se
-entrenaron (`models/versiones.json`): si `predecir` avisa o falla, reentrene con `entrenar`.
+entrenaron (`models/metadatos/versiones.json`): si `predecir` avisa o falla, reentrene con `entrenar`.
 
 ### Predecir
 
@@ -134,11 +151,11 @@ celda pasa del 5 %: "Muy alto" significa unas 20 veces más riesgo que la media,
 | Carpeta | Qué tiene | En el zip original |
 |---|---|---|
 | `data/raw/geo/` | límites del departamento, provincias y municipios | `data/geo/` |
-| `data/raw/focos/` | focos VIIRS S-NPP 2012–2025 (`viirs-snpp_AAAA_Bolivia.csv`) | `descargas/` |
+| `data/raw/detecciones_anuales_bolivia/` | focos VIIRS S-NPP 2012–2025 (`viirs-snpp_AAAA_Bolivia.csv`) | `descargas/` |
 | `data/raw/terrain/` | teselas de relieve Copernicus DEM | `data/terrain/` |
 | `data/raw/landcover/` | teselas de cobertura ESA WorldCover | `data/landcover/` |
 | `data/raw/weather/` | clima NASA POWER por provincia | `data/weather/` |
-| `data/raw/fires/` | focos del departamento (solo para la auditoría) | `data/fires/` |
+| `data/raw/historicos_cochabamba/` | focos del departamento (solo para la auditoría) | `data/fires/` |
 
 **`data/external/`** recibe todo lo que se baja: focos nuevos (`focos/`), teselas que faltaban
 (`terrain/`, `landcover/`), clima ERA5-Land y POWER en malla nativa (`weather/`) y capas de Earth
@@ -231,7 +248,7 @@ proyecto usa S-NPP hasta el 1 de noviembre y NOAA-20 desde el 2 (mismo instrumen
 parecida); la cadena está en `FUENTES_FOCOS`, en `incendios/config.py`. El modelo se entrenó con S-NPP,
 y se comprobó que sigue funcionando con NOAA-20: alimentado y juzgado con focos NOAA-20 en 2024–2025
 captura lo mismo (39,4 % al 5 %) y reentrenarlo con NOAA-20 desde 2018 gana poco (40,0 %); ver
-`docs/experimentos-2026-11-25.md`. Cuando haya unos años de NOAA-20 propio, se puede reentrenar con
+`docs/experimentos/experimentos-2026-11-25.md`. Cuando haya unos años de NOAA-20 propio, se puede reentrenar con
 NOAA-20 de punta a punta (`descargar --que focos --noaa20-historico` baja la serie desde 2018).
 
 **Claves.** `credenciales.json` está fuera de git y de los informes; no lo comparta ni lo suba a ningún

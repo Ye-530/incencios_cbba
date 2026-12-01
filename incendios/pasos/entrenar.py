@@ -1,4 +1,4 @@
-"""Entrena de punta a punta: preparar → modelar → evaluar → visor.
+"""Prepara los datos, entrena los modelos, evalúa sus resultados y genera el visor.
 
     python -m incendios entrenar               lo habitual
     python -m incendios entrenar --ablacion    además mide qué aporta cada grupo de variables

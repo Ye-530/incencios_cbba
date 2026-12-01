@@ -1,0 +1,130 @@
+{
+ "variante": "clima_compacto",
+ "busqueda": [],
+ "preparacion": "historial-causal-v1",
+ "parametros": {},
+ "excluir": [
+  "prec_7",
+  "prec_90",
+  "tmax_7",
+  "hrmin_7",
+  "viento_7",
+  "vpd_7",
+  "ffmc",
+  "dmc",
+  "isi",
+  "bui",
+  "fwi",
+  "fwi_max7",
+  "suelo_sup_7",
+  "suelo_raiz_7",
+  "an_hrmin_7",
+  "an_fwi_7",
+  "an_dc",
+  "lc_arbol",
+  "lc_arbusto",
+  "lc_pasto",
+  "lc_cultivo",
+  "lc_urbano",
+  "lc_desnudo",
+  "lc_agua",
+  "lc_humedal",
+  "lc_combustible",
+  "lc_diversidad",
+  "ent_arbol",
+  "ent_pasto",
+  "ent_cultivo",
+  "ent_urbano",
+  "dist_urbano",
+  "dist_cultivo",
+  "dist_agua",
+  "pob_log",
+  "pob_v11_log",
+  "dist_via_km",
+  "dist_huella_km",
+  "vias_km_km2",
+  "mb_bosque",
+  "mb_natural",
+  "mb_pasto",
+  "mb_agricultura",
+  "mb_mosaico",
+  "mb_no_vegetado",
+  "mb_conversion3",
+  "mb_v11_conversion3",
+  "mb_v11_agro",
+  "per_ult",
+  "per_3",
+  "per_acum",
+  "per_v11_3",
+  "arb_2000",
+  "q_ult",
+  "q_3",
+  "q_desde",
+  "q_v11_3"
+ ],
+ "estacional": {
+  "n_iter": 50,
+  "historial": [
+   {
+    "n_iter": 25,
+    "perdida": 0.09906483159783555,
+    "pr_auc_muestra": 0.2950562488547368
+   },
+   {
+    "n_iter": 50,
+    "perdida": 0.09696362812932216,
+    "pr_auc_muestra": 0.2941106343236999
+   },
+   {
+    "n_iter": 75,
+    "perdida": 0.09708274681507625,
+    "pr_auc_muestra": 0.29196675399271443
+   },
+   {
+    "n_iter": 100,
+    "perdida": 0.0976311846890682,
+    "pr_auc_muestra": 0.2901825697251278
+   },
+   {
+    "n_iter": 125,
+    "perdida": 0.09812898724761787,
+    "pr_auc_muestra": 0.2892404879858973
+   }
+  ]
+ },
+ "operativo": {
+  "n_iter": 75,
+  "historial": [
+   {
+    "n_iter": 25,
+    "perdida": 0.09254694630962687,
+    "pr_auc_muestra": 0.3610796410263466
+   },
+   {
+    "n_iter": 50,
+    "perdida": 0.08953147579783982,
+    "pr_auc_muestra": 0.368951146868444
+   },
+   {
+    "n_iter": 75,
+    "perdida": 0.08912352529652104,
+    "pr_auc_muestra": 0.36970624028960214
+   },
+   {
+    "n_iter": 100,
+    "perdida": 0.08925505279423296,
+    "pr_auc_muestra": 0.3685193998659736
+   },
+   {
+    "n_iter": 125,
+    "perdida": 0.08929615778286318,
+    "pr_auc_muestra": 0.37042573496873776
+   },
+   {
+    "n_iter": 150,
+    "perdida": 0.08960020529400167,
+    "pr_auc_muestra": 0.3685063348312164
+   }
+  ]
+ }
+}

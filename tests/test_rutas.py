@@ -18,7 +18,7 @@ def test_las_variables_de_entorno_separan_la_entrada_de_lo_que_se_produce(tmp_pa
 
 def test_lo_que_se_baja_va_a_external_y_se_lee_junto_con_raw(tmp_path):
     r = Rutas.en(tmp_path)
-    assert r.focos == (tmp_path / "data" / "raw" / "focos", tmp_path / "data" / "external" / "focos")
+    assert r.focos == (tmp_path / "data" / "raw" / "detecciones_anuales_bolivia", tmp_path / "data" / "external" / "focos")
     assert r.focos_bajados == r.focos[1]
     assert r.relieve == (r.raw / "terrain", r.external / "terrain") and r.relieve_bajado == r.relieve[1]
     assert r.cobertura == (r.raw / "landcover", r.external / "landcover") and r.cobertura_bajada == r.cobertura[1]
@@ -38,3 +38,13 @@ def test_lo_que_se_produce_va_a_interim_processed_models_y_reports(tmp_path):
     assert r.mapas == tmp_path / "reports" / "mapas" and r.resultados == tmp_path / "reports" / "RESULTADOS.md"
     assert r.visor == tmp_path / "reports" / "visor_riesgo.html"
     assert r.semanal == tmp_path / "reports" / "semanal" and r.anteriores == tmp_path / "reports" / "anteriores"
+
+
+def test_los_mismos_focos_antes_y_despues_de_renombrar(tmp_path):
+    rutas = Rutas.en(tmp_path)
+    anterior = rutas.raw / "focos"
+    anterior.mkdir(parents=True)
+    (anterior / "serie.csv").write_text("fecha", encoding="utf-8")
+    assert (rutas.focos[0] / "serie.csv").read_text() == "fecha"
+    anterior.rename(rutas.raw / "detecciones_anuales_bolivia")
+    assert (rutas.focos[0] / "serie.csv").read_text() == "fecha"

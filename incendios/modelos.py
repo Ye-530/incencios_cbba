@@ -5,6 +5,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassif
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, log_loss
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -102,6 +103,11 @@ def crear(nombre, semilla=config.SEMILLA, rapido=False, n_iter=None, variables=N
         final = [SimpleImputer(strategy="median", add_indicator=True), StandardScaler(),
                  LogisticRegression(C=parametros.get("C", 1.0), max_iter=500,
                                     tol=1e-2 if rapido else 1e-4)]
+    elif nombre == "red":
+        # Candidata experimental para seleccionar --red; mismas variables y prior que los árboles.
+        base = {"hidden_layer_sizes": (32,), "batch_size": 1024, "max_iter": 40}
+        final = [SimpleImputer(strategy="median", add_indicator=True), StandardScaler(),
+                 MLPClassifier(random_state=semilla, **{**base, **parametros})]
     elif nombre == "bosque":
         base = {"n_estimators": 20 if rapido else 100, "min_samples_leaf": 5 if rapido else 50,
                 "max_depth": 16, "max_features": "sqrt", "max_samples": 0.15, "n_jobs": -1}
@@ -117,7 +123,7 @@ def crear(nombre, semilla=config.SEMILLA, rapido=False, n_iter=None, variables=N
         final = [HistGradientBoostingClassifier(**base, max_iter=iteraciones, early_stopping=False,
                                                 random_state=semilla)]
     else:
-        raise ValueError(f"Modelo desconocido: {nombre}. Opciones: {NOMBRES}")
+        raise ValueError(f"Modelo desconocido: {nombre}. Opciones: {(*NOMBRES, 'red')}")
     return make_pipeline(ColumnasVacias(), *final)
 
 
@@ -154,6 +160,14 @@ def _filas(muestra, filas):
     return slice(None) if filas is None else filas
 
 
+def tasa_neg_del_ajuste(muestra, sel, n_celdas):
+    """Fracción de negativos retenidos usando exclusivamente las semanas del ajuste."""
+    y = muestra["y"][sel]
+    positivos = int(y.sum())
+    poblacion = len(np.unique(muestra["semana"][sel])) * n_celdas
+    return (len(y) - positivos) / max(1, poblacion - positivos)
+
+
 def _columnas(ctx, regimen, excluir):
     """Columnas (en la matriz operativa) y nombres de las variables del régimen, menos las excluidas."""
     variables = ctx.constructor.nombres(regimen)
@@ -184,7 +198,7 @@ def entrenar(nombre, regimen, muestra, ctx, filas=None, rapido=False, semilla=co
         estimadores.append(estimador)
     estimador = estimadores[0] if len(estimadores) == 1 else Ensamble(estimadores)
     return ModeloRiesgo(nombre, regimen, estimador, columnas, variables,
-                        muestra["tasa_neg"],
+                        tasa_neg_del_ajuste(muestra, sel, ctx.n),
                         info={"filas": int(len(y)), "positivos": int(y.sum()), "parametros": parametros,
                               "n_iter": n_iter, "excluidas": list(excluir or []), "semillas": semillas,
                               "huella": ctx.notas.get("huella")})
@@ -254,4 +268,4 @@ def entrenar_provincia(muestra, ctx, filas=None, rapido=False, semilla=config.SE
         learning_rate=0.08, max_leaf_nodes=15, min_samples_leaf=50, max_iter=60 if rapido else 200,
         early_stopping=False, random_state=semilla))
     estimador.fit(X, y)
-    return ModeloProvincia(estimador, muestra["tasa_neg"])
+    return ModeloProvincia(estimador, tasa_neg_del_ajuste(muestra, sel, ctx.n))

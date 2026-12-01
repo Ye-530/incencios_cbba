@@ -12,7 +12,8 @@ import argparse
 
 import pandas as pd
 
-from incendios import flujo, prediccion
+from incendios import prediccion
+from incendios.rutas import Rutas
 from incendios.tiempo import inicio_semana, semanas_de_anio
 
 
@@ -28,8 +29,7 @@ def main(argv=None):
     if args.anio and args.modo != "estacional":
         ap.error("el calendario anual solo existe en modo estacional")
 
-    ctx = flujo.cargar_todo()
-    modelo = prediccion.cargar_modelo(ctx.rutas.modelos, args.modo)
+    ctx, modelo = prediccion.cargar_para_prediccion(Rutas.del_proyecto(), args.modo)
     carpeta = ctx.rutas.mapas
 
     if args.fecha:

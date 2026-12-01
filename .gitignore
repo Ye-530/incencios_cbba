@@ -21,3 +21,5 @@ credenciales.json
 
 # Resultados de versiones anteriores
 salidas/
+.revision_temporal/
+.ipynb_checkpoints/

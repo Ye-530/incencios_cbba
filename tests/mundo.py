@@ -73,7 +73,7 @@ def crear(raiz, semilla=0):
     pd.concat(partes).to_csv(raiz / "data" / "raw" / "weather" / "clima_suelo_diario_cochabamba_2012_2025.csv", index=False)
 
     # focos: temporada de agosto a octubre; un "punto caliente" recurrente en el pasto del sur
-    (raiz / "data" / "raw" / "focos").mkdir(parents=True)
+    (raiz / "data" / "raw" / "detecciones_anuales_bolivia").mkdir(parents=True)
     lon_c, lat_c = m.centros()
     LON, LAT = np.meshgrid(lon_c, lat_c)
     fila, col = np.indices(m.forma)
@@ -87,7 +87,7 @@ def crear(raiz, semilla=0):
                 continue
             # siempre hay fuego en algún lugar de Bolivia, lejos de la malla
             filas_csv.append((-12.0, -63.0, dia, "n", 5.0, 0))
-            if dia.dayofyear % 21 == 0:      # la chimenea: cada tres semanas, todo el año, de noche
+            if dia.day_of_year % 21 == 0:      # la chimenea: cada tres semanas, todo el año, de noche
                 filas_csv.append((lat_c[CHIMENEA[0]], lon_c[CHIMENEA[1]], dia, "n", FRP_CHIMENEA, 0))
             if dia.month in (8, 9, 10):
                 arde = rng.random(m.forma) < propension
@@ -99,7 +99,7 @@ def crear(raiz, semilla=0):
         df["bright_ti4"], df["scan"], df["track"], df["acq_time"] = 330.0, 0.4, 0.4, 1730
         df["satellite"], df["instrument"], df["version"], df["bright_ti5"] = "N", "VIIRS", 2, 290.0
         df["daynight"] = np.where(df["frp"] == FRP_CHIMENEA, "N", "D")
-        df.to_csv(raiz / "data" / "raw" / "focos" / f"viirs-snpp_{anio}_Bolivia.csv", index=False)
+        df.to_csv(raiz / "data" / "raw" / "detecciones_anuales_bolivia" / f"viirs-snpp_{anio}_Bolivia.csv", index=False)
     return raiz
 
 

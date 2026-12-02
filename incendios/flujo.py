@@ -15,7 +15,7 @@ from .clima import ClimaSemanal, pesos_idw
 from .malla import malla_cochabamba, rasterizar_capas, rasterizar_geometria
 from .muestreo import muestrear
 from .rasters import archivos_de, variables_estaticas
-from .rutas import Rutas
+from .rutas import Rutas, es_puntero_lfs, exigir_contenido
 from .tiempo import EPOCA, info_semana, semana_de_fecha, semanas_de_anio
 from .variables import Constructor
 
@@ -70,7 +70,9 @@ def predicciones_vigentes(carpeta, huella, nombres):
     (predicciones de una versión anterior) no se reutilizan: se vuelven a calcular.
     """
     carpeta = Path(carpeta)
-    if not (carpeta / "y.npy").exists() or not all((carpeta / f"pred_{n}.npy").exists() for n in nombres):
+    archivos = [carpeta / "y.npy", *(carpeta / f"pred_{n}.npy" for n in nombres)]
+    # un puntero de Git LFS sin descargar cuenta como ausente: `modelar` vuelve a calcularlas
+    if not all(a.exists() and not es_puntero_lfs(a) for a in archivos):
         return False
     ruta = carpeta / "huella.json"
     if not ruta.exists():
@@ -200,6 +202,9 @@ def cargar_todo(rutas=None, malla=None, verboso=True, *, historico=False):
             f"No se encuentra {geo / 'cochabamba_limite.geojson'}. Los datos originales (límites, focos, "
             f"relieve, cobertura y clima) van en {rutas.raw}: vea la sección Datos del README.")
     ruta_clima = archivo_clima(rutas)
+    exigir_contenido(ruta_clima, rutas.estaticas, *archivos_de(rutas.focos, "*.csv"),
+                     *archivos_de(rutas.cobertura, "*.tif"), *archivos_de(rutas.relieve, "*.tif"),
+                     *sorted(rutas.capas.glob("*.npz")))
 
     if verboso:
         print("Cargando límites, rásteres, focos y clima...")
@@ -453,6 +458,7 @@ def cargar_muestra(carpeta, ctx=None, *, mmap_mode=None):
             f"ejecutar: python -m incendios preparar")
     if ctx is not None and huellas_distintas(info["notas"].get("huella", {}), ctx.notas["huella"]):
         raise ValueError("La muestra corresponde a otra preparación. Ejecute python -m incendios preparar.")
+    exigir_contenido(carpeta / "muestra_X.npy", carpeta / "muestra_meta.npz")
     muestra = {"X": np.load(carpeta / "muestra_X.npy", mmap_mode=mmap_mode), "tasa_neg": info["tasa_neg"]}
     with np.load(carpeta / "muestra_meta.npz") as meta:
         muestra.update({k: meta[k] for k in meta.files})

@@ -21,6 +21,33 @@ ARCHIVO_CLIMA_NATIVO = "clima_suelo_diario_cochabamba_malla_nativa.csv"
 ARCHIVO_CLIMA_ERA5 = "clima_era5land_diario.csv.gz"
 
 
+class PunteroLFS(FileNotFoundError):
+    """El archivo es un puntero de Git LFS: el contenido real no se descargó."""
+
+
+def es_puntero_lfs(ruta):
+    """¿Es el puntero de texto que Git LFS deja en lugar de un archivo grande sin descargar?"""
+    ruta = Path(ruta)
+    try:
+        if not ruta.is_file() or ruta.stat().st_size > 1024:
+            return False
+        with open(ruta, "rb") as f:
+            return f.read(40).startswith(b"version https://git-lfs")
+    except OSError:
+        return False
+
+
+def exigir_contenido(*archivos):
+    """Error claro si alguno de los archivos es un puntero de Git LFS (falta `git lfs pull`)."""
+    punteros = [Path(a) for a in archivos if es_puntero_lfs(a)]
+    if punteros:
+        lista = ", ".join(str(p) for p in punteros[:4]) + (f" y {len(punteros) - 4} más" if len(punteros) > 4 else "")
+        raise PunteroLFS(
+            f"Falta descargar {len(punteros)} archivo(s) de Git LFS ({lista}): en su lugar está el puntero de "
+            f"texto. Instale Git LFS y ejecute `git lfs pull` en la carpeta del proyecto (para bajar solo una "
+            f"parte: `git lfs pull --include \"data/processed/**\"`).")
+
+
 def archivo_modelo(carpeta, grupo, nombre, *, escribir=False):
     """Ubicación por finalidad; permite abrir archivos anteriores a la reorganización."""
     carpeta = Path(carpeta)

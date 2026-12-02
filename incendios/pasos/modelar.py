@@ -23,7 +23,7 @@ import joblib
 import numpy as np
 
 from incendios import clima, config, flujo, modelos, prediccion
-from incendios.rutas import archivo_modelo
+from incendios.rutas import archivo_modelo, exigir_contenido
 from incendios.muestreo import Calibrador
 from incendios.variables import REGIMENES
 
@@ -117,6 +117,7 @@ def modelos_finales_desactualizados(ctx):
         ruta = archivo_modelo(ctx.rutas.modelos, "despliegue", f"final_{regimen}.joblib")
         if not ruta.exists():
             continue
+        exigir_contenido(ruta)
         try:
             modelo = joblib.load(ruta)
         except Exception:  # noqa: BLE001 - un modelo que no abre también hay que rehacerlo
@@ -132,15 +133,36 @@ def excluir_en(ctx, regimen, excluir):
     return [v for v in excluir if v in presentes]
 
 
-def entrenar_o_cargar(ruta, rehacer, fabrica):
+def modelo_vigente(modelo, ctx, excluir=None):
+    """¿El modelo guardado se ajustó con los datos, la preparación y las exclusiones de ahora?
+
+    Compara la huella que guarda el modelo con la actual (los focos más recientes no cuentan) y, si se
+    indica, la lista de variables excluidas. La línea base por provincia no guarda huella: se acepta.
+    """
+    info = getattr(modelo, "info", None)
+    if info is None:
+        return True
+    huella = info.get("huella")
+    if not huella or flujo.claves_distintas(huella, ctx.notas["huella"]):
+        return False
+    return excluir is None or sorted(info.get("excluidas", [])) == sorted(excluir)
+
+
+def entrenar_o_cargar(ruta, rehacer, fabrica, vigente=None):
+    """Devuelve (modelo, entrenado). Reutiliza el archivo guardado salvo que se pida rehacer o que
+    `vigente(modelo)` diga que es de otra preparación u otras exclusiones."""
     if ruta.exists() and not rehacer:
-        return joblib.load(ruta)
+        exigir_contenido(ruta)
+        modelo = joblib.load(ruta)
+        if vigente is None or vigente(modelo):
+            return modelo, False
+        print(f"  {ruta.stem}: el guardado es de otra preparación o de otras variables; se reentrena")
     t0 = time.time()
     modelo = fabrica()
     ruta.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(modelo, ruta, compress=3)
     print(f"  {ruta.stem}: entrenado en {reloj(t0)}")
-    return modelo
+    return modelo, True
 
 
 def fase(ctx, muestra, filas, anios_eval, algoritmos, seleccion, nombre, rehacer, semillas=None):
@@ -152,20 +174,24 @@ def fase(ctx, muestra, filas, anios_eval, algoritmos, seleccion, nombre, rehacer
     dir_pred = ctx.rutas.predicciones / nombre
     print(f"\n== Fase {nombre}: {int(filas.sum()):,} filas de entrenamiento "
           f"({int(muestra['y'][filas].sum()):,} con fuego) ==")
-    entrenados = {}
+    entrenados, nuevos = {}, []
     for regimen in REGIMENES:
         for algoritmo in algoritmos:
             extra = {"excluir": excluir_en(ctx, regimen, seleccion["excluir"])}
             if algoritmo == "gbm":
                 extra.update(seleccion["parametros"], n_iter=seleccion[regimen]["n_iter"], semillas=semillas)
-            entrenados[f"{algoritmo}_{regimen}"] = entrenar_o_cargar(
+            entrenados[f"{algoritmo}_{regimen}"], nuevo = entrenar_o_cargar(
                 dir_modelos / f"{algoritmo}_{regimen}.joblib", rehacer,
-                lambda a=algoritmo, r=regimen, e=extra: modelos.entrenar(a, r, muestra, ctx, filas=filas, **e))
-    provincia = entrenar_o_cargar(dir_modelos / "provincia.joblib", rehacer,
-                                  lambda: modelos.entrenar_provincia(muestra, ctx, filas=filas))
+                lambda a=algoritmo, r=regimen, e=extra: modelos.entrenar(a, r, muestra, ctx, filas=filas, **e),
+                vigente=lambda m, e=extra["excluir"]: modelo_vigente(m, ctx, e))
+            nuevos.append(nuevo)
+    provincia, nuevo = entrenar_o_cargar(dir_modelos / "provincia.joblib", rehacer,
+                                         lambda: modelos.entrenar_provincia(muestra, ctx, filas=filas))
+    nuevos.append(nuevo)
     semanas = ctx.semanas_utiles(*anios_eval)
-    if not rehacer and flujo.predicciones_vigentes(dir_pred, ctx.notas["huella"],
-                                                    (*entrenados, "provincia", "recurrencia")):
+    # si algún modelo se entrenó en esta llamada, las predicciones guardadas ya no son suyas
+    if not rehacer and not any(nuevos) and flujo.predicciones_vigentes(
+            dir_pred, ctx.notas["huella"], (*entrenados, "provincia", "recurrencia")):
         print(f"  predicciones de {nombre} ya calculadas")
         return entrenados, provincia
     puntuadores = {n: (lambda c, s, X, m=m: m.puntaje(X)) for n, m in entrenados.items()}
@@ -186,14 +212,20 @@ def ablacion(ctx, muestra, filas, seleccion, rehacer):
     grupos = ctx.constructor.grupos("operativo")
     ya_fuera = set(seleccion["excluir"])
     print("\n== Ablación: el modelo operativo sin cada grupo de variables ==")
-    entrenados = {}
+    entrenados, nuevos = {}, []
     for grupo in grupos:                     # también las capas extra, si las hay
+        if set(grupos[grupo]) <= ya_fuera:
+            # el modelo ya no usa ninguna variable del grupo: quitarlo daría una copia del modelo completo
+            print(f"  sin_{grupo}: el modelo ya excluye todo el grupo; no se mide")
+            continue
         excluir = sorted(ya_fuera | set(grupos[grupo]))
-        entrenados[f"sin_{grupo}"] = entrenar_o_cargar(
+        entrenados[f"sin_{grupo}"], nuevo = entrenar_o_cargar(
             dir_modelos / f"sin_{grupo}.joblib", rehacer,
             lambda e=excluir: modelos.entrenar("gbm", "operativo", muestra, ctx, filas=filas, excluir=e,
-                                               n_iter=seleccion["operativo"]["n_iter"], **seleccion["parametros"]))
-    if not rehacer and flujo.predicciones_vigentes(dir_pred, ctx.notas["huella"], entrenados):
+                                               n_iter=seleccion["operativo"]["n_iter"], **seleccion["parametros"]),
+            vigente=lambda m, e=excluir: modelo_vigente(m, ctx, e))
+        nuevos.append(nuevo)
+    if not rehacer and not any(nuevos) and flujo.predicciones_vigentes(dir_pred, ctx.notas["huella"], entrenados):
         print("  predicciones de la ablación ya calculadas")
         return
     semanas = ctx.semanas_utiles(*config.ANIOS_VALIDA)
@@ -220,7 +252,9 @@ def guardar_finales(ctx, muestra, todo, seleccion, rehacer):
                                  **seleccion["parametros"])
             m.info["anios"] = [config.ANIOS_ENTRENA[0], config.ANIOS_PRUEBA[1]]
             return m
-        entrenar_o_cargar(archivo_modelo(dir_modelos, "despliegue", f"final_{regimen}.joblib", escribir=True), rehacer, fabrica)
+        entrenar_o_cargar(archivo_modelo(dir_modelos, "despliegue", f"final_{regimen}.joblib", escribir=True),
+                          rehacer, fabrica,
+                          vigente=lambda m, r=regimen: modelo_vigente(m, ctx, excluir_en(ctx, r, seleccion["excluir"])))
     prediccion.guardar_versiones(ctx.rutas.modelos)
     flujo.anotar_huella(dir_modelos / "metadatos", ctx.notas["huella"])
 

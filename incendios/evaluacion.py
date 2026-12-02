@@ -6,6 +6,7 @@ import pandas as pd
 
 from . import metricas
 from .graficos import CLASES
+from .rutas import exigir_contenido
 from .tiempo import inicio_semana
 
 
@@ -14,6 +15,7 @@ def cargar_predicciones(carpeta):
     carpeta = Path(carpeta)
     if not (carpeta / "y.npy").exists():
         raise FileNotFoundError(f"No hay predicciones en {carpeta}. Entrene el modelo: python -m incendios entrenar")
+    exigir_contenido(*sorted(carpeta.glob("*.npy")))
     return {
         "y": np.load(carpeta / "y.npy", mmap_mode="r"),
         "y_tol": np.load(carpeta / "y_tol.npy", mmap_mode="r"),

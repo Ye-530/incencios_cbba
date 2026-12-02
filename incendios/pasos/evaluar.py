@@ -497,6 +497,8 @@ def main(argv=None):
                         figuras / "mapa_zoom_metropolitana.png")
 
     resumen = {
+        # con qué datos, preparación y variables se midió: el visor lo compara con las predicciones que muestra
+        "huella": ctx.notas["huella"],
         "validacion": {"anios": list(config.ANIOS_VALIDA), "semanas": int(len(val["semanas"])),
                        "celdas_con_fuego": int(np.asarray(val["y"]).sum())},
         "prueba": {"anios": list(config.ANIOS_PRUEBA), "semanas": int(len(pru["semanas"])),

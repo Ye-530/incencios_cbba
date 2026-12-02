@@ -48,3 +48,20 @@ def test_los_mismos_focos_antes_y_despues_de_renombrar(tmp_path):
     assert (rutas.focos[0] / "serie.csv").read_text() == "fecha"
     anterior.rename(rutas.raw / "detecciones_anuales_bolivia")
     assert (rutas.focos[0] / "serie.csv").read_text() == "fecha"
+
+
+def test_reconoce_los_punteros_de_git_lfs_y_pide_descargarlos(tmp_path):
+    import pytest
+    from incendios.rutas import PunteroLFS, es_puntero_lfs, exigir_contenido
+    puntero = tmp_path / "muestra_X.npy"
+    puntero.write_text("version https://git-lfs.github.com/spec/v1\noid sha256:" + "0" * 64 + "\nsize 1008807336\n")
+    real = tmp_path / "real.npy"
+    real.write_bytes(b"\x93NUMPY" + b"0" * 2000)
+    chico = tmp_path / "chico.json"
+    chico.write_text("{}")
+    assert es_puntero_lfs(puntero)
+    assert not es_puntero_lfs(real) and not es_puntero_lfs(chico) and not es_puntero_lfs(tmp_path / "no_existe")
+    exigir_contenido(real, chico, tmp_path / "no_existe")              # nada que objetar
+    with pytest.raises(PunteroLFS, match="git lfs pull") as error:
+        exigir_contenido(real, puntero)
+    assert "muestra_X.npy" in str(error.value) and isinstance(error.value, FileNotFoundError)

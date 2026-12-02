@@ -268,3 +268,20 @@ def test_el_modelo_historico_recupera_su_preparacion(ctx_sintetico, muestra_sint
     compatible = prediccion.predecir(ctx_sintetico, "2019-09-11", "operativo", modelo=modelo)
     np.testing.assert_array_equal(directo["prob"], compatible["prob"])
     assert compatible["avisos"] == directo["avisos"]
+
+
+def test_un_modelo_final_sin_descargar_de_git_lfs_no_culpa_a_scikit_learn(tmp_path):
+    from incendios.rutas import PunteroLFS
+    carpeta = tmp_path / "models" / "despliegue"
+    carpeta.mkdir(parents=True)
+    (carpeta / "final_operativo.joblib").write_text(
+        "version https://git-lfs.github.com/spec/v1\noid sha256:" + "0" * 64 + "\nsize 909000\n")
+    with pytest.raises(PunteroLFS, match="git lfs pull"):
+        prediccion.cargar_modelo(tmp_path / "models", "operativo")
+
+
+def test_avisa_si_el_modelo_no_dice_con_que_preparacion_se_entreno(ctx_sintetico, muestra_sintetica):
+    modelo = modelos.entrenar("gbm", "estacional", muestra_sintetica, ctx_sintetico, rapido=True)
+    modelo.info["huella"] = None
+    avisos = prediccion.predecir(ctx_sintetico, "2018-09-12", "estacional", modelo=modelo)["avisos"]
+    assert len(avisos) == 1 and "preparación" in avisos[0] and "incendios entrenar" in avisos[0]

@@ -116,6 +116,10 @@ def main(argv=None):
     est = flujo.cargar_estaticas(ctx.malla, ctx.rutas, verboso=False)
     tablas = ctx.rutas.tablas
     resumen = json.loads((tablas / "evaluacion_resumen.json").read_text(encoding="utf-8"))
+    if "huella" not in resumen or flujo.claves_distintas(resumen["huella"], ctx.notas["huella"]):
+        print("  AVISO: las métricas de reports/tablas/evaluacion_resumen.json son de otra corrida (otra preparación, "
+              "otros datos o un `evaluar` anterior): el panel «Qué tan bien acierta» y las frecuencias por clase del "
+              "visor no corresponden a los mapas que muestra. Ejecute antes: python -m incendios evaluar")
 
     # contexto para orientarse: zonas urbanas y agua (de WorldCover)
     contexto = np.zeros(ctx.malla.forma, dtype=np.uint8)

@@ -33,7 +33,7 @@ from datetime import date, datetime
 from incendios import actualizacion, flujo, modelos, prediccion
 from incendios.malla import malla_cochabamba
 from incendios.pasos import comparar, descargar as dd, evaluar, modelar, preparar, visor
-from incendios.rutas import Rutas
+from incendios.rutas import PunteroLFS, Rutas
 
 
 class _Doble:
@@ -99,6 +99,8 @@ def motivo_para_reentrenar(ctx):
     """None si el modelo final se entrenó con estos mismos datos; si no, el porqué."""
     try:
         modelo = prediccion.cargar_modelo(ctx.rutas.modelos, "operativo")
+    except PunteroLFS:
+        raise                       # el modelo existe pero no se descargó: no es motivo para reentrenar
     except (FileNotFoundError, RuntimeError) as error:
         return str(error)
     entrenado = getattr(modelo, "info", {}).get("huella")

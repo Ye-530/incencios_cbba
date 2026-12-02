@@ -7,7 +7,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from .rutas import archivo_modelo
+from .rutas import archivo_modelo, exigir_contenido
 from . import config, focos as mod_focos
 from .flujo import cargar_todo, huellas_distintas
 from .modelos import variables_de_entrenamiento
@@ -46,6 +46,7 @@ def cargar_modelo(dir_modelos, modo):
     ruta = archivo_modelo(dir_modelos, "despliegue", f"final_{modo}.joblib")
     if not ruta.exists():
         raise FileNotFoundError(f"No existe {ruta}. Entrene el modelo: python -m incendios entrenar")
+    exigir_contenido(ruta)
     entrenado = _versiones_de_entrenamiento(dir_modelos).get("scikit-learn")
     try:
         with warnings.catch_warnings():
@@ -99,6 +100,10 @@ def predecir(ctx, fecha, modo="estacional", modelo=None):
     entrenado_con, ahora = getattr(modelo, "info", {}).get("huella"), ctx.notas.get("huella")
     # variables que el código arma ahora y el modelo no conocía (código nuevo, o capas que antes no estaban)
     nuevas = sorted(set(c.nombres(modo)) - variables_de_entrenamiento(modelo))
+    if not entrenado_con and ahora and ahora.get("preparacion"):
+        avisos.append("El modelo no dice con qué datos ni con qué preparación se entrenó: se le dieron las variables "
+                      f"de la preparación actual ({ahora['preparacion']}). Si es un modelo anterior, vuelva a entrenar "
+                      "(python -m incendios entrenar).")
     if (entrenado_con and ahora and huellas_distintas(entrenado_con, ahora)) or nuevas:
         detalle = f" (no conoce {len(nuevas)} variables: {', '.join(nuevas[:4])}{'…' if len(nuevas) > 4 else ''})" \
             if nuevas else ""

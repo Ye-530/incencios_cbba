@@ -358,3 +358,17 @@ def test_reorganizar_los_focos_conserva_tabla_ajuste_y_prediccion(tmp_path):
     for campo in datos_antes:
         np.testing.assert_array_equal(datos_antes[campo], datos_despues[campo])
     np.testing.assert_array_equal(mapa_antes, mapa_despues)
+
+
+def test_la_muestra_y_los_datos_sin_descargar_de_git_lfs_dan_un_error_claro(tmp_path, ctx_sintetico, muestra_sintetica):
+    from incendios.rutas import PunteroLFS, Rutas
+    puntero = "version https://git-lfs.github.com/spec/v1\noid sha256:" + "0" * 64 + "\nsize 99\n"
+    flujo.guardar_muestra(muestra_sintetica, ctx_sintetico, tmp_path / "muestra")
+    (tmp_path / "muestra" / "muestra_X.npy").write_text(puntero, encoding="utf-8")
+    with pytest.raises(PunteroLFS, match="git lfs pull"):
+        flujo.cargar_muestra(tmp_path / "muestra", ctx_sintetico)
+    # un CSV de focos que es puntero: el error sale al cargar los datos, no al leer el CSV
+    rutas = Rutas.en(mundo.crear(tmp_path / "mundo"))
+    (rutas.focos[0] / "viirs-snpp_2019_Bolivia.csv").write_text(puntero, encoding="utf-8")
+    with pytest.raises(PunteroLFS, match="viirs-snpp_2019_Bolivia.csv"):
+        flujo.cargar_todo(rutas, malla=mundo.MALLA, verboso=False)

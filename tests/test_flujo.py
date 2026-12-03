@@ -156,7 +156,12 @@ def test_flujo_completo_supera_al_azar_y_respeta_la_tasa_real(ctx, muestra, tmp_
     assert np.load(carpeta / "pred_gbm.npy").mean() == pytest.approx(y.mean(), rel=0.5)
     # el modelo por provincia da un solo valor por provincia y semana
     pp = np.load(carpeta / "pred_provincia.npy")
-    assert all(len(np.unique(pp[k][ctx.provincia_id == p])) == 1 for k in (0, 30) for p in (0, 1))
+    for k in (0, 30):
+        excluidas = ctx.fuentes.loc[ctx.fuentes["desde_semana"] <= semanas[k], "celda"]
+        elegible = ~np.isin(ctx.idx, excluidas)
+        assert (pp[k][~elegible] == 0).all()
+        for p in (0, 1):
+            assert len(np.unique(pp[k][elegible & (ctx.provincia_id == p)])) == 1
 
 
 def test_la_muestra_se_guarda_y_se_vuelve_a_cargar_igual(ctx, muestra, tmp_path):
@@ -213,8 +218,10 @@ def test_las_fuentes_de_calor_fijas_se_retiran_de_los_focos(ctx):
     assert ctx.fuentes["municipio"].tolist() == ["VillaTunari"]
     assert ctx.fuentes["latitud"].iloc[0] == pytest.approx(mundo.MALLA.norte - (fila + 0.5) * mundo.MALLA.celda)
     assert ctx.notas["fuentes_persistentes"] == 1
-    assert celda not in set(ctx.focos["celda"])
-    # ni la variable objetivo ni el historial la ven arder
+    inicio = ctx.fuentes["desde_semana"].iat[0]
+    previas = ctx.focos.loc[ctx.focos["celda"] == celda, "fecha"]
+    assert len(previas) > 0 and max(tiempo.semana_de_fecha(previas)) < inicio
+    # Desde la confirmación, las nuevas detecciones no generan positivos.
     k = int(np.flatnonzero(ctx.idx == celda)[0])
     assert sum(int(ctx.constructor.etiquetas(s)[k]) for s in ctx.semanas_utiles(2015, 2017)) == 0
 

@@ -23,8 +23,9 @@ ANIOS_VALIDA = (2022, 2023)
 ANIOS_PRUEBA = (2024, 2025)
 
 # Referencia cerrada antes de la primera semana ISO de entrenamiento.
-ANIOS_REFERENCIA = (2012, 2013)
-VERSION_PREPARACION = "historial-causal-v1"
+ANIOS_REFERENCIA = (2012, 2014)
+# El primer lunes ISO de 2015 es el 29/12/2014; respétese el retraso de publicación.
+VERSION_PREPARACION = "historial-causal-v2"
 GRUPOS_SIN_EDICION_HISTORICA = ("cobertura", "poblacion", "caminos", "uso_suelo",
                                   "deforestacion", "quemas_previas")
 

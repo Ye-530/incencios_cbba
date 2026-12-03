@@ -1,7 +1,7 @@
 {
- "tasa_neg": 0.021624355775995557,
- "filas": 2313896,
- "positivos": 53896,
+ "tasa_neg": 0.02162433963716004,
+ "filas": 2313818,
+ "positivos": 53818,
  "semanas": 565,
  "variables": {
   "estacional": [
@@ -440,9 +440,9 @@
  "notas": {
   "celdas": 185072,
   "detecciones_recuadro": 169388,
-  "detecciones_vegetacion": 157233,
-  "fuentes_persistentes": 2,
-  "detecciones_en_fuentes": 192,
+  "detecciones_vegetacion": 157152,
+  "fuentes_persistentes": 10,
+  "detecciones_en_fuentes": 273,
   "series_clima": 703,
   "fuente_clima": "ERA5-Land",
   "retraso_clima": 5,
@@ -502,7 +502,7 @@
   },
   "huella": {
    "clima": "clima_era5land_diario.csv.gz",
-   "preparacion": "historial-causal-v1",
+   "preparacion": "historial-causal-v2",
    "retraso_clima": 5,
    "teselas": [
     "Copernicus_DSM_COG_10_S16_00_W065_00_DEM.tif",

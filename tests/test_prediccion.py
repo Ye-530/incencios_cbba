@@ -285,3 +285,10 @@ def test_avisa_si_el_modelo_no_dice_con_que_preparacion_se_entreno(ctx_sintetico
     modelo.info["huella"] = None
     avisos = prediccion.predecir(ctx_sintetico, "2018-09-12", "estacional", modelo=modelo)["avisos"]
     assert len(avisos) == 1 and "preparación" in avisos[0] and "incendios entrenar" in avisos[0]
+
+def test_mapa_despliegue_advierte_si_el_ajuste_conoce_el_anio(ctx_sintetico, modelo_operativo):
+    import copy
+    modelo = copy.copy(modelo_operativo)
+    modelo.info = dict(modelo_operativo.info, anios=[2015, 2019])
+    r = prediccion.predecir(ctx_sintetico, "2019-09-11", "operativo", modelo=modelo)
+    assert any("utilizó datos hasta 2019" in aviso for aviso in r["avisos"])

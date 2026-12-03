@@ -1,9 +1,9 @@
 conjunto,modo,probabilidad,observadas,esperadas,razon,perdida_log
-validación,operativo,"Del modelo, corregida por el muestreo (la que se usa)",13410,10851.740351667242,0.8092274684315617,0.004590790555753098
-validación,estacional,"Del modelo, corregida por el muestreo (la que se usa)",13410,9743.305138674077,0.7265701072836747,0.0047824026055749425
+validación,operativo,"Del modelo, corregida por el muestreo (la que se usa)",13410,11071.532210100762,0.8256176144743298,0.004601657415950968
+validación,estacional,"Del modelo, corregida por el muestreo (la que se usa)",13410,9950.629136543812,0.7420305098093819,0.004810058763372035
 validación,referencia,Tasa base constante,13410,13410.000000000004,1.0000000000000002,0.005911093901777526
-prueba,operativo,"Del modelo, corregida por el muestreo (la que se usa)",8197,9376.344691984441,1.143875160666639,0.0029085042297482956
-prueba,operativo,Recalibrada con isotónica sobre 2022–2023 (descartada),8197,12070.239114998956,1.4725191063802556,0.002966661300336735
-prueba,estacional,"Del modelo, corregida por el muestreo (la que se usa)",8197,11356.956916515246,1.3855016367592101,0.003043962428739345
-prueba,estacional,Recalibrada con isotónica sobre 2022–2023 (descartada),8197,16062.42664669358,1.9595494262161255,0.0031833976526796023
+prueba,operativo,"Del modelo, corregida por el muestreo (la que se usa)",8197,9526.62473657796,1.162208702766617,0.0029374976030411217
+prueba,operativo,Recalibrada con isotónica sobre 2022–2023 (descartada),8197,11734.143352757841,1.4315168174646629,0.0029797149344882048
+prueba,estacional,"Del modelo, corregida por el muestreo (la que se usa)",8197,11947.008736607622,1.4574855113587437,0.003075789707915323
+prueba,estacional,Recalibrada con isotónica sobre 2022–2023 (descartada),8197,16251.641081048812,1.9826328023726745,0.0032076733614400874
 prueba,referencia,Tasa base constante,8197,8197.0,1.0,0.0039327211586042184

@@ -1,5 +1,5 @@
 """Clima diario (NASA POWER o ERA5-Land): limpieza, series, variables de peligro y su paso a la malla."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
@@ -172,11 +172,18 @@ def variables_diarias(d, lat):
     return v[VARS_CLIMA]
 
 
-def normales(v, anio_ini, anio_fin):
+def normales(v, anio_ini, anio_fin, *, historico=False):
     """Valor normal por día del año (1 a 366), suavizado con media móvil circular de 15 días."""
     sel = v[(v.index.year >= anio_ini) & (v.index.year <= anio_fin)]
     if sel.empty:
         raise ValueError(f"No hay clima entre {anio_ini} y {anio_fin} para calcular normales")
+    if not historico:
+        # Las sumas iniciales de 1 a 89 días sirven como antecedentes parciales,
+        # pero sesgarían el promedio estacional si contaran como ventanas completas.
+        sel = sel.copy()
+        for dias in (7, 30, 90):
+            columnas = [c for c in sel if c.endswith("_" + str(dias))]
+            sel.loc[sel.index < v.index.min() + pd.Timedelta(days=dias - 1), columnas] = np.nan
     base = sel[list(_BASE_NORMAL.values())]
     por_dia = (base.groupby(sel.index.day_of_year).mean()
                .reindex(range(1, 367)).interpolate(limit_direction="both"))
@@ -268,7 +275,12 @@ class ClimaSemanal:
             d = series[series["serie"] == fila.serie].set_index("fecha")[COLUMNAS_METEO]
             v = variables_diarias(d, fila.lat_c)
             valores[fila.serie] = v.reindex(dias).to_numpy(dtype=np.float32)
-            normal[fila.serie] = normales(v, *anios_normales).to_numpy(dtype=np.float32)
+            referencia = v
+            if not historico and anios_normales == config.ANIOS_REFERENCIA:
+                primer_lunes = date.fromisocalendar(config.ANIOS_ENTRENA[0], 1, 1)
+                fin = pd.Timestamp(primer_lunes - timedelta(days=1 + retraso))
+                referencia = v.loc[:fin]
+            normal[fila.serie] = normales(referencia, *anios_normales, historico=historico).to_numpy(dtype=np.float32)
         return cls(tabla, fecha0.date(), valores, normal, informe, retraso=retraso, fuente=fuente)
 
     @classmethod

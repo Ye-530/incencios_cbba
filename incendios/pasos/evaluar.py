@@ -25,8 +25,8 @@ from incendios import config, evaluacion as ev, flujo, graficos as g, metricas
 from incendios.tiempo import info_semana, inicio_semana
 
 ETIQUETAS = {
-    "gbm_operativo": "Operativo (500 m)",
-    "gbm_estacional": "Estacional (500 m)",
+    "gbm_operativo": "Boosting operativo (500 m)",
+    "gbm_estacional": "Boosting estacional (500 m)",
     "recurrencia": "Recurrencia histórica",
     "provincia": "Por provincia (enfoque anterior)",
     "bosque_operativo": "Bosque aleatorio, operativo",
@@ -117,7 +117,7 @@ def desgloses(ctx, pru, tablas):
 
 def importancias(ctx, tablas):
     """Importancia por permutación en la muestra de prueba, con los modelos entrenados hasta 2023."""
-    muestra, info = flujo.cargar_muestra(ctx.rutas.muestra, ctx)
+    muestra, info = flujo.cargar_muestra(ctx.rutas.muestra, ctx, mmap_mode="r")
     prueba = (muestra["anio"] >= config.ANIOS_PRUEBA[0]) & (muestra["anio"] <= config.ANIOS_PRUEBA[1])
     X, y = muestra["X"][prueba], muestra["y"][prueba]
     salida = {}
@@ -169,6 +169,8 @@ def escribir_resultados(ctx, t_val, t_pru, clases, desg, imp, ablacion_t, series
     cols = ["descripcion", *COLUMNAS_MD]
     partes = [
         "# Resultados", "",
+        f"Preparación: `{ctx.notas['huella'].get('preparacion', 'histórica')}`. "
+        "Los mapas de emisión se generan con boosting. El bosque se compara retrospectivamente en prueba.", "",
         "Generado por `python -m incendios evaluar`. Todas las métricas se calculan sobre la malla completa "
         f"({ev.formatear(ctx.n, 'entero')} celdas por semana, prior real).", "",
         "- **Captura X %**: de las celdas que tuvieron fuego, qué parte cayó en el X % de celdas de mayor riesgo de su semana.",
@@ -214,7 +216,8 @@ def escribir_resultados(ctx, t_val, t_pru, clases, desg, imp, ablacion_t, series
                                {"variante": "Variante", "pr_auc": "PR-AUC", "cambio_pr_auc": "Cambio PR-AUC",
                                 "captura_5": "Captura 5 %", "cambio_captura_5": "Cambio captura 5 %",
                                 "captura_10": "Captura 10 %"}), ""]
-    partes += ["## Importancia por permutación (muestra de prueba)", ""]
+    partes += ["## Importancia por permutación (muestra de prueba)", "",
+               "La tabla incluye grupos presentes en la muestra y excluidos del ajuste. Para esos grupos, la caída cero es consecuencia de la exclusión. Su posible aportación con ediciones históricas verificadas queda por medir.", ""]
     for regimen in imp:
         t = imp[regimen][0].assign(grupo=lambda d: [NOMBRE_GRUPO.get(n, n) for n in d["grupo"]])
         partes += [f"### Modo {regimen}", "",

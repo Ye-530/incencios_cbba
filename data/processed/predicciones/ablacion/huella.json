@@ -1,5 +1,6 @@
 {
  "clima": "clima_era5land_diario.csv.gz",
+ "preparacion": "historial-causal-v2",
  "retraso_clima": 5,
  "teselas": [
   "Copernicus_DSM_COG_10_S16_00_W065_00_DEM.tif",
@@ -19,7 +20,7 @@
   "ESA_WorldCover_10m_2021_v200_S21W066_Map.tif",
   "ESA_WorldCover_10m_2021_v200_S21W069_Map.tif"
  ],
- "focos_hasta": "2026-11-25",
+ "focos_hasta": "2026-12-01",
  "capas": [
   "caminos",
   "cobertura",

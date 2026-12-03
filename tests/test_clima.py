@@ -256,3 +256,10 @@ def test_un_dia_posterior_no_rellena_huecos_del_pasado():
     limpio, _ = clima.limpiar_clima(df)
     assert np.isnan(limpio["temp_max"].iloc[0])
     assert limpio["temp_max"].iloc[2] == limpio["temp_max"].iloc[1] == 22.
+
+def test_normales_omiten_acumulados_incompletos_al_iniciar_la_serie():
+    df = diario("Cercado", -17.4, -66.1, inicio="2012-01-01", fin="2013-12-31",
+                precipitacion=2.0).set_index("fecha")
+    v = clima.variables_diarias(df, lat=-17.4)
+    assert np.allclose(clima.normales(v, 2012, 2013)["n_prec_90"], 180)
+    assert clima.normales(v, 2012, 2013, historico=True)["n_prec_90"].iloc[15] < 180

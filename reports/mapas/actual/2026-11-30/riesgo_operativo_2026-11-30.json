@@ -11,13 +11,13 @@
   0.01
  ],
  "celdas_por_clase": {
-  "Muy bajo": 162114,
-  "Bajo": 21863,
-  "Moderado": 1092,
-  "Alto": 3,
+  "Muy bajo": 164497,
+  "Bajo": 19353,
+  "Moderado": 1220,
+  "Alto": 2,
   "Muy alto": 0
  },
- "celdas_esperadas_con_fuego": 25.883426666259766,
- "probabilidad_maxima": 0.003958371467888355,
+ "celdas_esperadas_con_fuego": 24.641254425048828,
+ "probabilidad_maxima": 0.0034460225142538548,
  "avisos": []
 }

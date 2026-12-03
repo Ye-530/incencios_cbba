@@ -83,6 +83,30 @@ def fuentes_persistentes(df, min_semanas=None, min_nocturnas=None):
     return fijas.sort_values(["semanas", "celda"], ascending=[False, True]).reset_index(drop=True)[columnas]
 
 
+def fuentes_por_semana(df):
+    """Primera semana de exclusión, usando únicamente las detecciones hasta el domingo anterior.
+
+    La marca se conserva desde la primera confirmación estadística. Los registros anteriores
+    siguen disponibles tal como se habrían conocido al emitir cada pronóstico.
+    """
+    if df.empty or "daynight" not in df:
+        return fuentes_persistentes(df).assign(desde_semana=pd.Series(dtype="int64"))
+    observaciones = df.assign(semana=semana_de_fecha(df["fecha"]),
+                              noche=df["daynight"].astype(str).str.upper().eq("N"))
+    semanal = (observaciones.groupby(["celda", "semana"], sort=True)["noche"]
+               .agg(detecciones="size", noches="sum").reset_index())
+    grupos = semanal.groupby("celda", sort=False)
+    acumulado = grupos[["detecciones", "noches"]].cumsum()
+    semanal["semanas"] = grupos.cumcount() + 1
+    semanal["detecciones"] = acumulado["detecciones"]
+    semanal["nocturnas"] = acumulado["noches"] / acumulado["detecciones"]
+    cumple = ((semanal["semanas"] >= config.FUENTE_MIN_SEMANAS) &
+              (semanal["nocturnas"] >= config.FUENTE_MIN_NOCTURNAS))
+    primeras = semanal.loc[cumple].drop_duplicates("celda").copy()
+    primeras["desde_semana"] = primeras["semana"] + 1
+    return primeras[["celda", "semanas", "detecciones", "nocturnas", "desde_semana"]]
+
+
 def quitar_fuentes(df, fuentes):
     """Detecciones que no caen en las celdas de fuentes de calor fijas."""
     return df[~df["celda"].isin(fuentes["celda"])]

@@ -158,3 +158,14 @@ def test_resumen_calibracion_perdida_finita_con_probabilidades_extremas():
 def test_resumen_calibracion_sin_fuego_no_divide_por_cero():
     r = evaluacion.resumen_calibracion(np.array([[0.1, 0.2]]), np.zeros((1, 2), dtype=np.uint8))
     assert r["observadas"] == 0 and np.isnan(r["razon"])
+
+def test_cargar_solo_modelos_puntuados_e_impedir_lectura_incompleta(tmp_path):
+    import pytest
+    from incendios.evaluacion import cargar_predicciones
+    for nombre in ("y", "y_tol", "nuevo", "semanas", "pred_actual", "pred_anterior"):
+        np.save(tmp_path / nombre, np.zeros(1))
+    (tmp_path / "modelos_puntuados.json").write_text('["actual"]', encoding="utf-8")
+    assert set(cargar_predicciones(tmp_path)["pred"]) == {"actual"}
+    (tmp_path / "puntuacion_en_curso").touch()
+    with pytest.raises(RuntimeError, match="incompleta"):
+        cargar_predicciones(tmp_path)

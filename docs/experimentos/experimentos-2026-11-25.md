@@ -1,5 +1,8 @@
 # Experimentos para mejorar el modelo (25 de noviembre de 2026)
 
+**Ensayo histórico.** Este documento conserva la preparación y los resultados del 25 de noviembre. Las mediciones de la preparación vigente se publican en [Resultados](../../reports/RESULTADOS.md).
+
+
 Se probó qué cambios mejoran de verdad el modelo. Todas las variantes se midieron sobre la malla
 completa, ranking dentro de cada semana, igual que `RESULTADOS.md`. Para elegir se usó la validación
 (entrenando 2015–2021 y midiendo 2022–2023). La candidata final se confirmó en un segundo período
@@ -117,10 +120,12 @@ verificaron dos escépticos que intentaron refutarlo.
 
 ## Seguimiento del 30 de noviembre: selección según el objetivo
 
+> **Alcance histórico.** Este seguimiento utilizó la preparación anterior. Con la preparación causal, en validación el bosque operativo capturó el 39,97 % y el boosting el 37,46 % al vigilar el 5 % de la malla. Para focos nuevos las capturas fueron 17,74 % y 16,70 %, respectivamente. El boosting sigue siendo el algoritmo del mapa publicado. [Resultados de validación](../../reports/tablas/revision_temporal/modelos_validacion.csv).
+
 En las 101 semanas de validación 2022–2023 se recalculó la captura dentro del 5 % de celdas
 priorizadas cada semana. En la malla completa, el bosque superó al GBM de una semilla en 1,33 puntos
 para todas las celdas con fuego (IC 95 % por semanas de −1,35 a +5,67). Para focos nuevos, el bosque
-perdió 2,62 puntos (de −4,80 a −0,44). Estos resultados respaldan conservar el modelo operativo actual.
+perdió 2,62 puntos (de −4,80 a −0,44). Con la preparación de ese ensayo se decidió conservar el boosting.
 
 Para comparar una red neuronal tabular y el GBM de tres semillas, se entrenaron ambos con las mismas
 filas anteriores a cada período de evaluación. Se conservaron todos los positivos y hasta 100.000

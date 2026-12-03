@@ -70,6 +70,12 @@ def predicciones_vigentes(carpeta, huella, nombres):
     (predicciones de una versión anterior) no se reutilizan: se vuelven a calcular.
     """
     carpeta = Path(carpeta)
+    if (carpeta / "puntuacion_en_curso").exists():
+        return False
+    nombres = tuple(nombres)
+    inventario = carpeta / "modelos_puntuados.json"
+    if inventario.exists() and not set(nombres).issubset(json.loads(inventario.read_text(encoding="utf-8"))):
+        return False
     archivos = [carpeta / "y.npy", *(carpeta / f"pred_{n}.npy" for n in nombres)]
     # un puntero de Git LFS sin descargar cuenta como ausente: `modelar` vuelve a calcularlas
     if not all(a.exists() and not es_puntero_lfs(a) for a in archivos):
@@ -135,6 +141,12 @@ class Contexto:
     def para_modelo_historico(self):
         """Reconstruye una vez las variables con que se ajustó el modelo anterior."""
         return cargar_todo(self.rutas, self.malla, verboso=False, historico=True)
+
+    def aplicar_mascara_fuentes(self, puntajes, semana):
+        if self.fuentes is None or "desde_semana" not in self.fuentes or self.fuentes.empty:
+            return puntajes
+        celdas = self.fuentes.loc[self.fuentes["desde_semana"] <= semana, "celda"]
+        return np.where(np.isin(self.idx, celdas), 0, puntajes)
 
     def semana_valida(self, semana):
         """Semana con satélite suficiente, ella y la anterior (la anterior alimenta el fuego reciente)."""
@@ -233,14 +245,21 @@ def cargar_todo(rutas=None, malla=None, verboso=True, *, historico=False):
     detecciones, conteo = mod_focos.cargar_focos(rutas.focos, malla)
     vegetacion = mod_focos.filtrar_vegetacion(detecciones)
     # hornos, chimeneas y antorchas de gas que FIRMS entrega como "vegetación": fuera
-    referencia = vegetacion["fecha"].dt.year.between(*config.ANIOS_REFERENCIA)
-    fuentes = mod_focos.fuentes_persistentes(vegetacion if historico else vegetacion.loc[referencia])
-    retiradas = vegetacion[vegetacion["celda"].isin(fuentes["celda"])].copy()
+    if historico:
+        fuentes = mod_focos.fuentes_persistentes(vegetacion)
+        excluir = vegetacion["celda"].isin(fuentes["celda"])
+    else:
+        fuentes = mod_focos.fuentes_por_semana(vegetacion)
+        desde = vegetacion["celda"].map(fuentes.set_index("celda")["desde_semana"])
+        excluir = desde.le(semana_de_fecha(vegetacion["fecha"]))
+    retiradas = vegetacion.loc[excluir].copy()
     retiradas["semana"] = semana_de_fecha(retiradas["fecha"])
     totales = retiradas.groupby("celda").agg(detecciones=("fecha", "size"), semanas=("semana", "nunique"))
     fuentes = fuentes.rename(columns={"semanas": "semanas_referencia", "detecciones": "detecciones_referencia"})
     fuentes = fuentes.join(totales, on="celda")
-    vegetacion = mod_focos.quitar_fuentes(vegetacion, fuentes)
+    for columna in ("detecciones", "semanas"):
+        fuentes[columna] = fuentes[columna].fillna(0).astype(int)
+    vegetacion = vegetacion.loc[~excluir]
     fila_f, col_f = np.divmod(fuentes["celda"].to_numpy(dtype=np.int64), malla.ncols)
     fuentes = fuentes.assign(
         latitud=lat_c[fila_f], longitud=lon_c[col_f], en_departamento=mascara[fila_f, col_f],
@@ -298,7 +317,7 @@ def cargar_todo(rutas=None, malla=None, verboso=True, *, historico=False):
                 for n, r in notas["capas"].items()))
         if len(fuentes):
             print(f"  se retiraron {len(fuentes)} celdas con fuentes de calor fijas "
-                  f"({notas['detecciones_en_fuentes']} detecciones nocturnas todo el año)")
+                  f"({notas['detecciones_en_fuentes']} registros excluidos según la fecha aplicable)")
     return Contexto(
         malla=malla, mascara=mascara, idx=idx, lon=LON.ravel()[idx], lat=LAT.ravel()[idx],
         municipio_id=municipio_id, municipios=municipios,
@@ -398,6 +417,10 @@ def puntuar_malla(ctx, semanas, puntuadores, carpeta, verboso=True):
     """
     carpeta = Path(carpeta)
     carpeta.mkdir(parents=True, exist_ok=True)
+    # El evaluador puede abrir esta carpeta mientras se recalcula una partición.
+    marca = carpeta / "puntuacion_en_curso"
+    marca.touch()
+    (carpeta / "huella.json").unlink(missing_ok=True)
     c = ctx.constructor
     i_cerca = c.nombres("operativo").index("rec_v11_4")
     forma = (len(semanas), ctx.n)
@@ -415,11 +438,13 @@ def puntuar_malla(ctx, semanas, puntuadores, carpeta, verboso=True):
         y_tol[k] = dilatar_etiquetas(c.malla_fuego(s)).ravel()[ctx.idx]
         nuevo[k] = X[:, i_cerca] == 0
         for nombre, funcion in puntuadores.items():
-            pred[nombre][k] = funcion(ctx, s, X)
+            pred[nombre][k] = ctx.aplicar_mascara_fuentes(funcion(ctx, s, X), s)
         if verboso and (k + 1) % 20 == 0:
             print(f"  {k + 1}/{len(semanas)} semanas puntuadas")
     for arreglo in (y, y_tol, nuevo, *pred.values()):
         arreglo.flush()
+    (carpeta / "modelos_puntuados.json").write_text(json.dumps(sorted(puntuadores)), encoding="utf-8")
+    marca.unlink()
     return carpeta
 
 

@@ -95,6 +95,10 @@ def predecir(ctx, fecha, modo="estacional", modelo=None):
     semana = semana_de_fecha(fecha)
     info = info_semana(semana)
     avisos = []
+    anios_ajuste = getattr(modelo, "info", {}).get("anios")
+    if anios_ajuste and info["anio"] <= max(anios_ajuste):
+        avisos.append(f"El modelo de despliegue utilizó datos hasta {max(anios_ajuste)}. "
+                      "Para medir su capacidad de pronóstico histórico consulte las predicciones de prueba.")
     if getattr(modelo, "aviso_version", None):
         avisos.append(modelo.aviso_version)
     entrenado_con, ahora = getattr(modelo, "info", {}).get("huella"), ctx.notas.get("huella")
@@ -104,6 +108,10 @@ def predecir(ctx, fecha, modo="estacional", modelo=None):
         avisos.append("El modelo no dice con qué datos ni con qué preparación se entrenó: se le dieron las variables "
                       f"de la preparación actual ({ahora['preparacion']}). Si es un modelo anterior, vuelva a entrenar "
                       "(python -m incendios entrenar).")
+    if (entrenado_con and ahora and entrenado_con.get("preparacion") and
+            entrenado_con["preparacion"] != ahora.get("preparacion")):
+        raise ValueError("El modelo y el contexto utilizan distintas versiones de preparación. "
+                         "Use los datos y el código archivados o vuelva a entrenar.")
     if (entrenado_con and ahora and huellas_distintas(entrenado_con, ahora)) or nuevas:
         detalle = f" (no conoce {len(nuevas)} variables: {', '.join(nuevas[:4])}{'…' if len(nuevas) > 4 else ''})" \
             if nuevas else ""
@@ -153,6 +161,7 @@ def predecir(ctx, fecha, modo="estacional", modelo=None):
     else:
         X = c.matriz(semana, "estacional")
     prob = modelo.probabilidad(X[:, [nombres.index(v) for v in variables]])
+    prob = ctx.aplicar_mascara_fuentes(prob, semana)
     return {"semana": semana, "info": info, "modo": modo, "prob": prob,
             "clase": clases_de_riesgo(prob, config.UMBRALES_CLASES), "avisos": avisos}
 

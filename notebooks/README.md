@@ -10,3 +10,5 @@ python -m jupyterlab notebooks
 ```
 
 Para ejecutar las celdas con matrices grandes, recupere los archivos con `git lfs pull`. En VS Code puede abrir los archivos directamente y seleccionar el kernel del proyecto.
+
+En la fase de modelado, [aporte de seis capas territoriales](04_modelado/04_aporte_capas_territoriales.ipynb) compara una incorporación por vez e incluye un control con cartografía vial anterior al entrenamiento.

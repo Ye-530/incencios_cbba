@@ -21,3 +21,4 @@ viirs-snpp_2023_Bolivia.csv filter=lfs diff=lfs merge=lfs -text
 viirs-snpp_2024_Bolivia.csv filter=lfs diff=lfs merge=lfs -text
 viirs-snpp_2025_Bolivia.csv filter=lfs diff=lfs merge=lfs -text
 viirs-snpp_2026_Bolivia.csv filter=lfs diff=lfs merge=lfs -text
+*.osm.pbf filter=lfs diff=lfs merge=lfs -text

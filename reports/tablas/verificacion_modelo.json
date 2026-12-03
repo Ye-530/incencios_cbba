@@ -1,0 +1,70 @@
+{
+  "preparacion": "historial-causal-v2",
+  "tabla": {
+    "filas": 2313818,
+    "positivos": 53818,
+    "semanas": 565
+  },
+  "cuadernos": [
+    "00_problema_y_recorrido.ipynb",
+    "00_inventario_y_obtencion.ipynb",
+    "01_exploracion_focos.ipynb",
+    "02_preparacion.ipynb",
+    "03_modelado.ipynb",
+    "04_evaluacion.ipynb",
+    "05_errores_y_calibracion.ipynb",
+    "05_despliegue.ipynb"
+  ],
+  "captura_5_recalculada": {
+    "validacion": {
+      "bosque_estacional": 0.32659209545115586,
+      "bosque_operativo": 0.402386278896346,
+      "gbm_estacional": 0.30762662822260645,
+      "gbm_operativo": 0.3957494407158837,
+      "logistica_estacional": 0.2890380313199105,
+      "logistica_operativo": 0.35142431021625653,
+      "provincia": 0.0783757977039383,
+      "recurrencia": 0.2566688205987708
+    },
+    "prueba": {
+      "bosque_estacional": 0.3036476759790167,
+      "bosque_operativo": 0.399170428205441,
+      "gbm_estacional": 0.3191411492009272,
+      "gbm_operativo": 0.38318897157496645,
+      "provincia": 0.0948891434500813,
+      "recurrencia": 0.2734171038184703
+    }
+  },
+  "muestra_y_modelos_sha256": {
+    "data/processed/muestra/muestra_X.npy": "3a7cfd7072fc5b7e02439c47cfb3e23d8e7fd477b98df9a92a5bd36de628d628",
+    "models/despliegue/final_estacional.joblib": "abdd3bc3e824f6abb6650e5b42b7a4073e33d1cdc62c2074aececd98003e1c1b",
+    "models/despliegue/final_operativo.joblib": "669a3c4cdc055ab0e5fc6ced6bd7737ae4e56aa20051211c824747ceeac29c81"
+  },
+  "emision_reconstruida": {
+    "semana_inicio": "2026-11-30",
+    "semana_fin": "2026-12-06",
+    "anio_iso": 2026,
+    "semana_iso": 49,
+    "modo": "operativo",
+    "umbrales": [
+      0.0003,
+      0.001,
+      0.003,
+      0.01
+    ],
+    "celdas_por_clase": {
+      "Muy bajo": 164497,
+      "Bajo": 19353,
+      "Moderado": 1220,
+      "Alto": 2,
+      "Muy alto": 0
+    },
+    "celdas_esperadas_con_fuego": 24.641254425048828,
+    "probabilidad_maxima": 0.0034460225142538548,
+    "avisos": []
+  },
+  "historico_2026_11_23": {
+    "celdas_con_probabilidad_identica": 185072
+  },
+  "fuente_cercado_excluida_desde": "2017-05-15"
+}

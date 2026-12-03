@@ -206,3 +206,13 @@ def test_los_focos_se_leen_de_varias_carpetas_y_un_archivo_repetido_cuenta_una_v
     assert df["acq_date"].tolist() == ["2025-09-01", "2026-03-01", "2026-03-02", "2026-11-03"]
     with pytest.raises(FileNotFoundError, match="raw"):
         focos.cargar_focos([tmp_path / "raw" / "nada", bajados / "nada"], malla)
+
+def test_persistencia_empieza_despues_de_confirmar_no_de_forma_retroactiva():
+    from incendios import focos, tiempo
+    fechas = pd.date_range("2018-01-01", periods=12, freq="7D")
+    df = pd.DataFrame({"fecha": fechas, "celda": 19, "daynight": "N"})
+    inicial = focos.fuentes_por_semana(df.iloc[:9])
+    assert inicial.empty
+    marca = focos.fuentes_por_semana(df)
+    assert marca.iloc[0]["desde_semana"] == tiempo.semana_de_fecha(fechas[9]) + 1
+    pd.testing.assert_frame_equal(marca, focos.fuentes_por_semana(df.iloc[:10]))

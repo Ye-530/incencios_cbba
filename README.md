@@ -5,14 +5,14 @@ departamento de Cochabamba para esa semana, en celdas de unos 500 m, siguiendo C
 
 **Trabajar en Jupyter:** abra el [cuaderno inicial del proyecto](notebooks/01_problema/00_problema_y_recorrido.ipynb). Desde allí puede recorrer las seis fases de CRISP-DM, ejecutar el análisis, entrenar candidatos y generar un mapa.
 
-- **Modo estacional:** cualquier fecha futura. Usa relieve, cobertura, historial de focos hasta el
+- **Modo estacional:** cualquier fecha futura. Usa relieve, historial de focos hasta el
   año anterior y época del año.
 - **Modo operativo:** la semana que empieza. Suma el clima y los focos hasta el domingo previo,
   incluido el fuego de viernes a domingo, que es el que más anticipa la semana.
 - **Actualización semanal:** baja los datos nuevos, reentrena si cambiaron las fuentes y predice
   la semana; ver [Actualización semanal](#actualización-semanal).
 
-En las 98 semanas de prueba de 2024–2025, vigilar el 5 % de las celdas cada semana permitió localizar el 40,06 % de las celdas-semana con detección con el bosque operativo y el 39,16 % con el boosting operativo. La comparación retrospectiva y su gráfica están en el [cuaderno de evaluación](notebooks/05_evaluacion/04_evaluacion.ipynb).
+El mapa semanal se genera con **boosting operativo**. En 98 semanas de prueba de 2024–2025 localizó el **38,32 %** de las celdas-semana con detección al priorizar el 5 % de la malla por semana. El bosque operativo alcanzó el **39,92 %** en la comparación retrospectiva. Para medir un cambio de algoritmo después de conocer esta prueba hacen falta semanas nuevas. [Comparación y gráfica](notebooks/05_evaluacion/04_evaluacion.ipynb).
 
 ## Comparar candidatos para la vigilancia semanal
 
@@ -49,7 +49,7 @@ incendios_cochabamba/
 │   └── processed/      muestra de entrenamiento y predicciones de validación y prueba
 ├── models/             modelos entrenados
 ├── reports/            RESULTADOS.md, tablas, figuras, mapas, visor y predicciones semanales
-├── notebooks/          para explorar sin tocar el código
+├── notebooks/          análisis, preparación, entrenamiento, evaluación y emisión
 ├── incendios/          el paquete: malla, rásteres, focos, clima, variables, modelos, métricas…
 │   └── pasos/          un módulo por comando (auditar, preparar, modelar, evaluar, predecir…)
 ├── tests/              pruebas automáticas
@@ -116,11 +116,15 @@ las predicciones en `data/processed/`. Para recuperar los datos descargados, la 
 las vuelve a calcular solo, y `visor` lo avisa. Los modelos guardados dependen de la versión de scikit-learn con que se
 entrenaron (`models/metadatos/versiones.json`): si `predecir` avisa o falla, reentrene con `entrenar`.
 
+### Recuperación de archivos grandes
+
+Para generar mapas de la versión descargada se necesitan los datos originales, las descargas y los modelos de despliegue. En un clon creado con `GIT_LFS_SKIP_SMUDGE=1`, se pueden recuperar solo esos objetos con `git lfs pull --include="data/raw/**,data/external/**,models/despliegue/**"`. La reproducción de la emisión del 23 de noviembre usa además su carpeta de versiones y el mapa archivado en informes semanales. Para volver a preparar o entrenar sin descargar resultados regenerables, use `python -m incendios entrenar --ablacion` con los insumos disponibles. Las matrices de entrenamiento y puntuación se reconstruyen localmente. Una eliminación del árbol actual conserva las versiones almacenadas en el historial remoto.
+
 ### Predecir
 
 ```
 python -m incendios predecir --fecha 2027-09-15                    # estacional
-python -m incendios predecir --fecha 2025-10-15 --modo operativo   # necesita datos hasta la víspera
+python -m incendios predecir --fecha 2026-11-30 --modo operativo   # necesita datos hasta la víspera
 python -m incendios predecir --anio 2027                           # calendario de las 52 semanas
 ```
 
@@ -192,18 +196,9 @@ Partes sueltas: `--que clima_era5`, `capas`, `caminos`, `focos`; sin cuenta, `--
 y cobertura que falten: con las teselas ya bajadas a `data/external/`, el relieve cubre todo el
 departamento, antes solo el 68 %) y `--que clima` (NASA POWER en su malla nativa).
 
-Cómo entran al modelo, sin usar información del futuro: para predecir un año se usan quemas,
-deforestación y uso del suelo **del año anterior o antes**, la población estimada de ese año y los
-caminos actuales. Si una capa todavía no llega al año anterior (Hansen y MapBiomas salen con meses de
-retraso), se usa su último año y la predicción lo avisa. ERA5-Land se publica con unos 5 días de
-retraso, así que el modo operativo usa el clima hasta el martes anterior, igual al entrenar que al
-predecir.
+La tabla minable conserva las capas descargadas para poder auditarlas. En la preparación vigente se excluyen cobertura terrestre, población, caminos, uso del suelo, deforestación y quemas previas de ambos modelos. Las ediciones disponibles no acreditan qué habría conocido el analista antes de cada lunes histórico. El relieve sí se utiliza. El modelo operativo usa ERA5-Land con cinco días de retraso. Por ejemplo, para emitir un lunes, el límite de clima es el martes anterior.
 
-Estado actual (25 de noviembre de 2026): las descargas **ya se ejecutaron** y los modelos de `models/`
-están entrenados con ellas: clima ERA5-Land 2012–2026 (703 series de 0,1°), las cuatro capas de Earth
-Engine hasta 2025 (población hasta 2030), caminos de OpenStreetMap, las teselas de relieve que faltaban
-y los focos de NOAA-20 desde el 2 de noviembre de 2026. `models/huella.json` dice exactamente con qué
-archivos se entrenó; si `predecir` avisa que los datos cambiaron, reentrene.
+La [huella del entrenamiento](models/metadatos/huella.json) identifica la configuración de datos. La [selección](models/metadatos/seleccion.json) registra las variables excluidas y el ajuste elegido. Las [decisiones metodológicas](docs/metodologia/decisiones.md) explican los límites de la comparación.
 
 ### Comparar corridas
 
@@ -246,9 +241,7 @@ línea para `crontab -e`. Necesita haber instalado el proyecto con `pip install 
 **Satélites.** NASA dejó de producir los focos de S-NPP el 2 de noviembre de 2026 a las 13:00 UTC. El
 proyecto usa S-NPP hasta el 1 de noviembre y NOAA-20 desde el 2 (mismo instrumento, 375 m, órbita
 parecida); la cadena está en `FUENTES_FOCOS`, en `incendios/config.py`. El modelo se entrenó con S-NPP,
-y se comprobó que sigue funcionando con NOAA-20: alimentado y juzgado con focos NOAA-20 en 2024–2025
-captura lo mismo (39,4 % al 5 %) y reentrenarlo con NOAA-20 desde 2018 gana poco (40,0 %); ver
-`docs/experimentos/experimentos-2026-11-25.md`. Cuando haya unos años de NOAA-20 propio, se puede reentrenar con
+y el cambio de sensor se estudió con una preparación anterior. Las cifras de ese ensayo se conservan en el [registro histórico](docs/experimentos/experimentos-2026-11-25.md). Cuando haya unos años de NOAA-20 propio, se puede reentrenar con
 NOAA-20 de punta a punta (`descargar --que focos --noaa20-historico` baja la serie desde 2018).
 
 **Claves.** `credenciales.json` está fuera de git y de los informes; no lo comparta ni lo suba a ningún

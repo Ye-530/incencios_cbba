@@ -1,4 +1,5 @@
 """Evaluación sobre la malla completa a partir de las predicciones guardadas por semana."""
+import json
 from pathlib import Path
 
 import numpy as np
@@ -15,14 +16,21 @@ def cargar_predicciones(carpeta):
     carpeta = Path(carpeta)
     if not (carpeta / "y.npy").exists():
         raise FileNotFoundError(f"No hay predicciones en {carpeta}. Entrene el modelo: python -m incendios entrenar")
-    exigir_contenido(*sorted(carpeta.glob("*.npy")))
+    if (carpeta / "puntuacion_en_curso").exists():
+        raise RuntimeError(f"La puntuación de {carpeta} está incompleta. Vuelva a ejecutar modelar.")
+    inventario = carpeta / "modelos_puntuados.json"
+    if inventario.is_file():
+        modelos = [carpeta / f"pred_{n}.npy" for n in json.loads(inventario.read_text(encoding="utf-8"))]
+    else:
+        modelos = sorted(carpeta.glob("pred_*.npy"))
+    exigir_contenido(*(carpeta / f"{n}.npy" for n in ("y", "y_tol", "nuevo", "semanas")), *modelos)
     return {
         "y": np.load(carpeta / "y.npy", mmap_mode="r"),
         "y_tol": np.load(carpeta / "y_tol.npy", mmap_mode="r"),
         "nuevo": np.load(carpeta / "nuevo.npy", mmap_mode="r"),
         "semanas": np.load(carpeta / "semanas.npy"),
         "pred": {ruta.stem[len("pred_"):]: np.load(ruta, mmap_mode="r")
-                 for ruta in sorted(carpeta.glob("pred_*.npy"))},
+                 for ruta in modelos},
     }
 
 

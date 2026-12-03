@@ -1,5 +1,17 @@
 # Decisiones tomadas durante el proyecto
 
+## Protocolo vigente para la monografía y los mapas
+
+La preparación `historial-causal-v2` estima la referencia climática con las observaciones de 2012–2014 disponibles antes del primer lunes ISO de entrenamiento. Cada acumulado requiere una ventana completa. La referencia cubre un periodo corto y debe interpretarse como un valor de comparación del proyecto. Las fuentes térmicas persistentes se identifican al acumular diez semanas distintas con detección y al menos 80 % de detecciones nocturnas. La exclusión empieza el lunes siguiente. El registro de la semana en que se cumplió el criterio se conserva. El mapa asigna puntuación cero a las celdas ya identificadas. Este filtro puede excluir fuego real y su resultado requiere contraste local.
+
+Cobertura terrestre, población, caminos, uso del suelo, deforestación y quemas previas permanecen en los insumos. Falta reconstruir su edición disponible en cada fecha de emisión. Por esa razón se excluyen en ajuste, evaluación y despliegue. El [ensayo por capa](../../notebooks/04_modelado/04_aporte_capas_territoriales.ipynb) mide su aporte individual con las ediciones locales. El control con la red OSM del 1 de enero de 2014 también verifica disponibilidad histórica. Para las otras cinco capas sigue abierta la comparación con ediciones disponibles durante todo el ajuste inicial. Para los grupos que sí entran, la [ablación sobre validación](../../reports/tablas/ablacion_validacion.csv) mide el cambio al retirar cada grupo. Los cambios individuales se interpretan con las demás variables presentes.
+
+La comparación se hace por semanas completas en la malla departamental. Se ajusta en 2015–2021, se eligen iteraciones con 2022–2023 y se informa sobre 2024–2025 tras reajustar hasta 2023. Los mapas de despliegue usan boosting. El bosque se compara retrospectivamente en la misma prueba. Para evaluar un cambio de algoritmo después de haber visto esa prueba se necesitan semanas futuras con predicciones archivadas antes de observar las detecciones.
+
+## Registro histórico de decisiones
+
+Las cifras y ejemplos siguientes corresponden a las preparaciones utilizadas en su fecha. Para citar el desempeño vigente, consulte los [resultados regenerados](../../reports/RESULTADOS.md).
+
 El encargo dejó abiertos muchos puntos ("eso ya velo tú"), así que estas decisiones las tomé yo
 mientras construía. Cada una dice qué se decidió, por qué y qué cuesta si resultó un error.
 

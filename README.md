@@ -5,14 +5,20 @@ departamento de Cochabamba para esa semana, en celdas de unos 500 m, siguiendo C
 
 **Trabajar en Jupyter:** abra el [cuaderno inicial del proyecto](notebooks/01_problema/00_problema_y_recorrido.ipynb). Desde allí puede recorrer las seis fases de CRISP-DM, ejecutar el análisis, entrenar candidatos y generar un mapa.
 
+[Monografía con resultados y figuras](docs/monografia/Monografia_Cochabamba.pdf) · [Perfil y árbol de problemas](docs/monografia/Perfil_Cochabamba.pdf)
+
 - **Modo estacional:** cualquier fecha futura. Usa relieve, historial de focos hasta el
-  año anterior y época del año.
-- **Modo operativo:** la semana que empieza. Suma el clima y los focos hasta el domingo previo,
+  año anterior, época del año y referencias climáticas estacionales.
+- **Modo operativo:** la semana que empieza. Suma el clima ERA5-Land hasta el martes anterior y los focos hasta el domingo,
   incluido el fuego de viernes a domingo, que es el que más anticipa la semana.
 - **Actualización semanal:** baja los datos nuevos, reentrena si cambiaron las fuentes y predice
   la semana; ver [Actualización semanal](#actualización-semanal).
 
 El mapa semanal se genera con **boosting operativo**. En 98 semanas de prueba de 2024–2025 localizó el **38,32 %** de las celdas-semana con detección al priorizar el 5 % de la malla por semana. El bosque operativo alcanzó el **39,92 %** en la comparación retrospectiva. Para medir un cambio de algoritmo después de conocer esta prueba hacen falta semanas nuevas. [Comparación y gráfica](notebooks/05_evaluacion/04_evaluacion.ipynb).
+
+En focos nuevos, el boosting operativo capturó el **16,92 %** en prueba, frente al **23,77 %** de la recurrencia y el **26,45 %** del boosting estacional. La ventaja respecto a la recurrencia cambió de signo desde validación. [Comparación semanal](notebooks/05_evaluacion/05_errores_y_calibracion.ipynb).
+
+La reconstrucción para el 30 de noviembre contiene tres prioridades con actividad diurna recurrente en Quillacollo. [Revisión de las celdas y de la clasificación provisional de FIRMS](docs/experimentos/revision-fuentes-2026-12-03.md).
 
 ## Comparar candidatos para la vigilancia semanal
 
@@ -118,7 +124,7 @@ entrenaron (`models/metadatos/versiones.json`): si `predecir` avisa o falla, ree
 
 ### Recuperación de archivos grandes
 
-Para generar mapas de la versión descargada se necesitan los datos originales, las descargas y los modelos de despliegue. En un clon creado con `GIT_LFS_SKIP_SMUDGE=1`, se pueden recuperar solo esos objetos con `git lfs pull --include="data/raw/**,data/external/**,models/despliegue/**"`. La reproducción de la emisión del 23 de noviembre usa además su carpeta de versiones y el mapa archivado en informes semanales. Para volver a preparar o entrenar sin descargar resultados regenerables, use `python -m incendios entrenar --ablacion` con los insumos disponibles. Las matrices de entrenamiento y puntuación se reconstruyen localmente. Una eliminación del árbol actual conserva las versiones almacenadas en el historial remoto.
+Para generar mapas de la versión descargada se necesitan los datos originales, las descargas y los modelos de despliegue. En un clon creado con `GIT_LFS_SKIP_SMUDGE=1`, se pueden recuperar solo esos objetos con `git lfs pull --include="data/raw/**,data/external/**,data/interim/estaticas.npz,models/despliegue/**"`. La reproducción de la emisión del 23 de noviembre usa además su carpeta de versiones y el mapa archivado en informes semanales. Para volver a preparar o entrenar sin descargar resultados regenerables, use `python -m incendios entrenar --ablacion --rehacer` con los insumos disponibles. Las matrices de entrenamiento y puntuación se reconstruyen localmente. Una eliminación del árbol actual conserva las versiones almacenadas en el historial remoto.
 
 ### Predecir
 
@@ -168,13 +174,13 @@ archivo está en las dos, cuenta el de `external`.
 
 ### Datos mejorados
 
-Con las claves de cada servicio, el proyecto baja datos más finos y los usa como variables nuevas:
+La descarga alimenta el inventario y los experimentos. El modelo operativo incorpora el clima y los focos. Las cinco capas territoriales de esta tabla y la cobertura WorldCover se excluyen del modelo desplegado.
 
-| Dato | Fuente | Qué agrega al modelo | Clave en `credenciales.json` |
+| Dato | Fuente | Información disponible | Clave en `credenciales.json` |
 |---|---|---|---|
 | Clima de 11 km | ERA5-Land, Copernicus CDS | clima de 0,1° en vez de 0,5°: distingue valles, puna y trópico | `copernicus_cds.key` |
 | Cicatrices de quema | MODIS MCD64A1, Earth Engine | qué ardió los años anteriores y hace cuántos años | `earth_engine.proyecto` |
-| Deforestación | Hansen GFC v1.12, Earth Engine | pérdida de bosque reciente y acumulada | `earth_engine.proyecto` |
+| Deforestación | Hansen GFC v1.13, Earth Engine | pérdida de bosque reciente y acumulada | `earth_engine.proyecto` |
 | Uso del suelo anual | MapBiomas Bolivia, Earth Engine | bosque, pasto, agricultura y conversión reciente, año por año | `earth_engine.proyecto` |
 | Población | WorldPop, Earth Engine | personas en la celda y en su entorno | `earth_engine.proyecto` |
 | Caminos | OpenStreetMap, Overpass | distancia a caminos y sendas, densidad de caminos | no necesita |

@@ -2,7 +2,7 @@
 
 Dos regímenes:
 - 'estacional': lo que se conoce con meses de anticipación (sirve para cualquier fecha futura).
-- 'operativo' : además, el clima hasta la víspera y el fuego de las semanas previas.
+- 'operativo' : además, el clima con su retraso de publicación y el fuego de las semanas previas.
 
 Regla de oro: nada de la semana `t` depende de focos de semanas >= t ni de clima
 desde el lunes de `t`. En régimen estacional tampoco de focos del mismo año ISO. El fuego de los

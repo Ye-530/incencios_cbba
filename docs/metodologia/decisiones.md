@@ -178,8 +178,7 @@ mientras construía. Cada una dice qué se decidió, por qué y qué cuesta si r
     tenía títulos fijos ("cuatro de cada diez focos caen donde falta el relieve"); ahora usa el tamaño
     de celda de la fuente, títulos calculados y documenta el salto de lluvia de 2020 con el archivo
     POWER aunque el modelo use ERA5-Land.
-32. **Los mapas de ejemplo de `reports/mapas/` se regeneraron.** El estacional de 2027 se había generado
-    con un modelo que no coincidía con los datos (su resumen lo avisaba).
+32. Los ejemplos históricos de 2025 y 2027 fueron retirados. La reconstrucción vigente está en `reports/mapas/actual/2026-11-30/` y la emisión archivada en `reports/semanal/2026-11-23/`.
 
 ## Mejoras del modelo (25 de noviembre de 2026)
 
@@ -222,16 +221,14 @@ se aceptó si ganaba en dos períodos de validación (2020–2021 y 2022–2023)
     guarda el propio modelo (las que usa más las excluidas): si el código arma otras, `modelar` y
     `semana` reentrenan, y `predecir` avisa. La predicción también avisa si no hubo satélite de viernes a
     domingo, porque entonces el fuego de los últimos días sale en cero (pasó en 4 de las ~600 semanas).
-38. **La muestra de entrenamiento ya no se versiona.** Pesaba 1 GB en Git LFS (la cuota gratuita de
-    GitHub es de 1 GB al mes) y `preparar` la rehace en unos minutos. *Costo:* `evaluar` necesita correr
-    `preparar` antes (o `entrenar`, que lo hace todo).
+38. La muestra vigente se versiona en Git LFS en `data/processed/muestra/`. También puede reconstruirse desde los insumos mediante `preparar`. La reproducción de la emisión archivada del 23 de noviembre utiliza sus archivos de entrada y su modelo.
 
 ## Pendientes menores
 
 - El modelo no usa todavía las coberturas de MapBiomas para recalcular la distancia a cultivos ni a
   zonas urbanas (esas siguen saliendo de WorldCover 2021).
 - La búsqueda de variantes del modelo (`modelar --busqueda`) no se repitió con los datos mejorados;
-  `models/seleccion.json` conserva la variante `clima_compacto` elegida con NASA POWER. Con el ruido
+  `models/metadatos/seleccion.json` conserva la variante `clima_compacto` elegida con NASA POWER. Con el ruido
   medido (decisión 33), sus diferencias habría que confirmarlas en dos períodos.
 - El mapa PNG de `predecir` no dibuja el contorno del departamento ni los municipios.
 - La importancia por variable usa una sola repetición; la de grupos usa más.

@@ -197,7 +197,7 @@ def main(argv=None):
         "fuentes_fijas": int(ctx.fuentes["en_departamento"].sum()),
         "desempeno": {
             nombre: {k: t_pru[nombre][k] for k in ("captura_1", "captura_5", "captura_10", "area_50", "area_80",
-                                                   "roc_auc", "pr_auc")}
+                                                   "roc_auc", "pr_auc", "captura_nuevos_5") if k in t_pru[nombre]}
             for nombre in ("gbm_operativo", "gbm_estacional", "provincia", "recurrencia") if nombre in t_pru},
         "clases_prueba": resumen["clases"],
     }

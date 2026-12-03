@@ -169,3 +169,29 @@ def test_cargar_solo_modelos_puntuados_e_impedir_lectura_incompleta(tmp_path):
     (tmp_path / "puntuacion_en_curso").touch()
     with pytest.raises(RuntimeError, match="incompleta"):
         cargar_predicciones(tmp_path)
+
+
+def test_evaluar_distingue_interrupcion_de_cambio_de_datos(ctx_sintetico, monkeypatch):
+    from incendios.pasos import evaluar
+    marca = ctx_sintetico.rutas.predicciones / "validacion/puntuacion_en_curso"
+    marca.parent.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(evaluar.flujo, "cargar_todo", lambda: ctx_sintetico)
+    marca.touch()
+    try:
+        with pytest.raises(RuntimeError, match="interrumpida en validacion.*modelar"):
+            evaluar.main([])
+    finally:
+        marca.unlink()
+
+
+def test_ablacion_interrumpida_indica_comando_de_recuperacion(ctx_sintetico):
+    from incendios.pasos.evaluar import tabla_ablacion
+
+    marca = ctx_sintetico.rutas.predicciones / "ablacion/puntuacion_en_curso"
+    marca.parent.mkdir(parents=True, exist_ok=True)
+    marca.touch()
+    try:
+        with pytest.raises(RuntimeError, match="modelar --ablacion"):
+            tabla_ablacion(ctx_sintetico, None, None)
+    finally:
+        marca.unlink()

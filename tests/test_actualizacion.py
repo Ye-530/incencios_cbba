@@ -157,3 +157,20 @@ def test_comparar_dos_evaluaciones():
     area = t[(t["metrica"] == "area_50") & (t["periodo"] == "prueba")].iloc[0]
     assert area["mejor"] == "igual"
     assert fila["mejor"] == "después"
+
+
+def test_semana_incompatible_no_publica_ni_anuncia_mapa(monkeypatch, tmp_path, capsys):
+    from types import SimpleNamespace
+    from incendios.pasos import semana
+    from incendios.rutas import Rutas
+    rutas = Rutas.en(tmp_path)
+    monkeypatch.setattr(semana.Rutas, "del_proyecto", lambda: rutas)
+    monkeypatch.setattr(semana.flujo, "cargar_todo", lambda r: SimpleNamespace(rutas=r))
+    monkeypatch.setattr(semana, "motivo_para_reentrenar", lambda c: "cambió la preparación")
+    def incompatible(*args):
+        raise semana.prediccion.PreparacionIncompatible("Preparación incompatible")
+    monkeypatch.setattr(semana.prediccion, "predecir", incompatible)
+    assert semana.main(["--sin-descargar", "--no-reentrenar"]) == 2
+    salida = capsys.readouterr().out
+    assert "Semana sin mapa" in salida and "se usa el estacional" not in salida
+    assert not rutas.semanal.exists()

@@ -1,0 +1,4 @@
+puesto,celda,latitud,longitud,registros,diurnos,aceptados,mediana_frp_MW,primera,ultima,fecha_imagen,sensor,proveedor
+1,179183,-17.3875,-66.2525,9,9,7,5.43,2020-12-16,2026-11-27,20230416,WV03,Vantor
+2,179738,-17.3925,-66.2575,16,16,12,4.77,2019-10-22,2025-11-23,20230416,WV03,Vantor
+3,179737,-17.3925,-66.2625,13,13,10,4.74,2016-11-14,2026-11-20,20231004,WV03,Vantor

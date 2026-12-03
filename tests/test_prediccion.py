@@ -292,3 +292,25 @@ def test_mapa_despliegue_advierte_si_el_ajuste_conoce_el_anio(ctx_sintetico, mod
     modelo.info = dict(modelo_operativo.info, anios=[2015, 2019])
     r = prediccion.predecir(ctx_sintetico, "2019-09-11", "operativo", modelo=modelo)
     assert any("utilizó datos hasta 2019" in aviso for aviso in r["avisos"])
+
+
+def test_prediccion_enmascara_desde_el_lunes_de_activacion(ctx_sintetico, modelo_estacional):
+    from dataclasses import replace
+    from incendios.tiempo import semana_de_fecha
+    lunes = "2018-09-10"
+    semana = semana_de_fecha(lunes)
+    fila = 0
+    fuentes = pd.DataFrame({"celda": [ctx_sintetico.idx[fila]], "desde_semana": [semana]})
+    marcado = replace(ctx_sintetico, fuentes=fuentes)
+    previo = prediccion.predecir(marcado, "2018-09-03", "estacional", modelo=modelo_estacional)
+    ahora = prediccion.predecir(marcado, lunes, "estacional", modelo=modelo_estacional)
+    assert previo["prob"][fila] > 0
+    assert ahora["prob"][fila] == 0 and ahora["clase"][fila] == 0
+
+
+def test_predecir_rechaza_una_preparacion_versionada_distinta(ctx_sintetico, modelo_operativo):
+    import copy
+    modelo = copy.copy(modelo_operativo)
+    modelo.info = dict(modelo.info, huella=dict(modelo.info["huella"], preparacion="otra-version"))
+    with pytest.raises(prediccion.PreparacionIncompatible):
+        prediccion.predecir(ctx_sintetico, "2019-09-11", "operativo", modelo=modelo)

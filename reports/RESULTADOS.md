@@ -45,6 +45,8 @@ Generado por `python -m incendios evaluar`. Todas las métricas se calculan sobr
 
 Foco nuevo: celda con fuego sin ningún foco a menos de ~2,75 km en las cuatro semanas anteriores.
 
+La evaluación de focos nuevos conserva el orden de prioridad de la malla completa. El [contraste semanal de validación y prueba](tablas/comparacion_focos_nuevos.csv) incluye la diferencia entre boosting operativo y recurrencia, con un intervalo por remuestreo de semanas.
+
 ### Clases de riesgo, modo operativo (prueba)
 
 | Clase | Probabilidad desde | % de celdas-semana | % del fuego | Frecuencia observada |

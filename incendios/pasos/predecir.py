@@ -1,7 +1,7 @@
 """CRISP-DM fase 6 — Despliegue: de una fecha al mapa de riesgo.
 
     python -m incendios predecir --fecha 2027-09-15                  # modo estacional (cualquier fecha)
-    python -m incendios predecir --fecha 2025-10-15 --modo operativo # necesita datos hasta la víspera
+    python -m incendios predecir --fecha 2025-10-15 --modo operativo # requiere focos previos y clima hasta el corte de su fuente
     python -m incendios predecir --anio 2027                         # calendario: las 52 semanas del año
 
 Cada predicción deja en reports/mapas/: GeoTIFF de probabilidad y de clase (para QGIS),

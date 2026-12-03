@@ -138,6 +138,8 @@ def importancias(ctx, tablas):
 def tabla_ablacion(ctx, val, tablas):
     """Qué se pierde en validación al quitar cada grupo de variables del modelo operativo."""
     carpeta = ctx.rutas.predicciones / "ablacion"
+    if (carpeta / "puntuacion_en_curso").exists():
+        raise RuntimeError("Puntuación de ablación interrumpida. Ejecute python -m incendios modelar --ablacion.")
     if not (carpeta / "y.npy").exists() or flujo.datos_cambiaron(carpeta, ctx.notas["huella"]):
         return None
     abl = ev.cargar_predicciones(carpeta)
@@ -184,6 +186,7 @@ def escribir_resultados(ctx, t_val, t_pru, clases, desg, imp, ablacion_t, series
         tabla(t_pru, ["descripcion", "precision_1", "precision_1_tol", "captura_nuevos_5", "captura_nuevos_10"],
               {"precision_1": "pct2", "precision_1_tol": "pct2", "captura_nuevos_5": "pct1", "captura_nuevos_10": "pct1"}), "",
         "Foco nuevo: celda con fuego sin ningún foco a menos de ~2,75 km en las cuatro semanas anteriores.", "",
+        "La evaluación de focos nuevos conserva el orden de prioridad de la malla completa. El [contraste semanal de validación y prueba](tablas/comparacion_focos_nuevos.csv) incluye la diferencia entre boosting operativo y recurrencia, con un intervalo por remuestreo de semanas.", "",
     ]
     for regimen, t in clases.items():
         partes += [f"### Clases de riesgo, modo {regimen} (prueba)", "",
@@ -441,6 +444,8 @@ def main(argv=None):
     limite = json.loads((geo / "cochabamba_limite.geojson").read_text(encoding="utf-8"))
     municipios_gj = json.loads((geo / "cochabamba_municipios.geojson").read_text(encoding="utf-8"))
     for particion in ("validacion", "prueba"):
+        if (ctx.rutas.predicciones / particion / "puntuacion_en_curso").exists():
+            raise RuntimeError(f"Puntuación interrumpida en {particion}. Ejecute python -m incendios modelar.")
         if flujo.datos_cambiaron(ctx.rutas.predicciones / particion, ctx.notas["huella"]):
             raise ValueError("Predicciones de otra preparación. Ejecute preparar y modelar antes de evaluar.")
     val = ev.cargar_predicciones(ctx.rutas.predicciones / "validacion")

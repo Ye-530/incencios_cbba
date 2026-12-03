@@ -297,7 +297,7 @@ class ClimaSemanal:
         return 0 <= dia < self.valores.shape[1]
 
     def antecedente(self, semana):
-        """Estado del clima al domingo anterior: [n_series, len(VARS_ANTECEDENTE)]."""
+        """Estado del clima al último día admisible según el retraso de la fuente: [n_series, len(VARS_ANTECEDENTE)]."""
         if not self.disponible(semana):
             raise ValueError(f"No hay clima observado hasta el {self._vispera(semana)}")
         vispera = self._vispera(semana)

@@ -65,6 +65,10 @@ def cargar_modelo(dir_modelos, modo):
     return modelo
 
 
+class PreparacionIncompatible(ValueError):
+    """El modelo requiere otra construcción de predictores."""
+
+
 def usa_preparacion_historica(modelo):
     huella = getattr(modelo, "info", {}).get("huella") or {}
     return "clima" in huella and "preparacion" not in huella
@@ -80,7 +84,7 @@ def predecir(ctx, fecha, modo="estacional", modelo=None):
     """Riesgo de la semana (lunes a domingo) que contiene `fecha`.
 
     modo 'estacional': cualquier fecha; usa historial de focos hasta el año anterior.
-    modo 'operativo' : solo si hay focos y clima hasta la víspera de esa semana.
+    modo 'operativo' : usa los focos previos y respeta el retraso de publicación de la fuente climática.
     Devuelve probabilidad y clase por celda del departamento, y avisos si hubo que
     usar información menos reciente de lo ideal.
     """
@@ -110,7 +114,7 @@ def predecir(ctx, fecha, modo="estacional", modelo=None):
                       "(python -m incendios entrenar).")
     if (entrenado_con and ahora and entrenado_con.get("preparacion") and
             entrenado_con["preparacion"] != ahora.get("preparacion")):
-        raise ValueError("El modelo y el contexto utilizan distintas versiones de preparación. "
+        raise PreparacionIncompatible("El modelo y el contexto utilizan distintas versiones de preparación. "
                          "Use los datos y el código archivados o vuelva a entrenar.")
     if (entrenado_con and ahora and huellas_distintas(entrenado_con, ahora)) or nuevas:
         detalle = f" (no conoce {len(nuevas)} variables: {', '.join(nuevas[:4])}{'…' if len(nuevas) > 4 else ''})" \
@@ -136,9 +140,11 @@ def predecir(ctx, fecha, modo="estacional", modelo=None):
     if modo == "operativo":
         ultimo = ctx.notas["ultima_fecha_focos"]
         if semana > ctx.n_semanas or not ctx.clima.disponible(semana):
+            corte_clima = info["inicio"] - timedelta(days=1 + ctx.clima.retraso)
             raise ValueError(
-                f"El modo operativo necesita focos y clima hasta la víspera del {info['inicio']}, "
-                f"y los datos llegan hasta {ultimo}. Actualice los datos o use el modo estacional.")
+                f"Para la semana del {info['inicio']} se requieren focos de la semana previa "
+                f"y clima hasta el {corte_clima}. El último foco registrado es del {ultimo}. "
+                "Actualice los datos o use el modo estacional.")
         if ctx.dias_obs[semana - 1] < config.MIN_DIAS_OBSERVADOS:
             avisos.append(f"La semana anterior tuvo solo {int(ctx.dias_obs[semana - 1])} días de satélite: "
                           f"la actividad reciente de fuego está subestimada.")

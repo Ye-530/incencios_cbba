@@ -331,7 +331,9 @@ def serie_firms(clave, disponible, prefijo, desde, hasta):
         if fin_nrt >= inicio_nrt:
             casi_real = bajar_periodo(clave, nrt, inicio_nrt.date(), fin_nrt.date())
             if len(casi_real):
-                casi_real["type"] = 0      # el producto NRT no trae `type`; las fuentes fijas se filtran luego
+                # NRT carece de clasificación de fuente. El 0 provisional permite
+                # aplicar el filtro común, aunque SP puede reclasificarlo como industrial.
+                casi_real["type"] = 0
                 partes.append(casi_real)
     partes = [p for p in partes if len(p)]
     return pd.concat(partes, ignore_index=True) if partes else pd.DataFrame(columns=COLUMNAS_FOCOS)

@@ -15,7 +15,7 @@ Pasos
      o capas), guarda la evaluación anterior en reports/anteriores/AAAA-MM-DD/, reentrena
      (preparar, modelar con ablación y evaluar: puede tardar más de una hora) y escribe
      reports/comparacion.md.
-  3. Predice la semana (lunes a domingo): modo operativo si los datos llegan hasta la víspera;
+  3. Predice la semana (lunes a domingo): modo operativo si hay focos previos y clima hasta el corte de su fuente;
      si no, estacional. Deja en reports/semanal/AAAA-MM-DD/ el GeoTIFF, el PNG, el CSV con las
      100 celdas de mayor riesgo y un resumen.
   4. Regenera el visor (reports/visor_riesgo.html) con el seguimiento semanal del año.
@@ -137,8 +137,8 @@ def predecir_semana(ctx, lunes):
     try:
         r = prediccion.predecir(ctx, str(lunes), "operativo")
     except (ValueError, FileNotFoundError) as error:
-        print(f"  modo operativo no disponible ({error}); se usa el estacional.")
         r = prediccion.predecir(ctx, str(lunes), "estacional")
+        print(f"  modo operativo no disponible ({error}); se generó el estacional.")
     archivos = prediccion.guardar_prediccion(ctx, r, ctx.rutas.semanal / str(lunes))
     info = r["info"]
     print(f"\nRiesgo {r['modo']}, semana del {info['inicio']} al {info['fin']}: "
@@ -176,7 +176,11 @@ def actualizar(args):
     elif motivo:
         reentrenar(ctx, motivo, hoy)
 
-    r, archivos = predecir_semana(ctx, lunes)
+    try:
+        r, archivos = predecir_semana(ctx, lunes)
+    except prediccion.PreparacionIncompatible as error:
+        print(f"Semana sin mapa: {error}")
+        return 2
     registro = rutas.semanal / "registro.jsonl"
     registro.parent.mkdir(parents=True, exist_ok=True)
     with open(registro, "a", encoding="utf-8") as f:
@@ -201,10 +205,10 @@ def main(argv=None):
     if args.registro:
         with registrar_en(Rutas.del_proyecto().semanal / "registro.txt"):
             print(f"\n######## {datetime.now():%Y-%m-%d %H:%M}")
-            actualizar(args)
+            return actualizar(args)
     else:
-        actualizar(args)
+        return actualizar(args)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

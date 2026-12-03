@@ -216,7 +216,7 @@ select, input[type="date"] {
       <h2>Cómo aprende el modelo</h2>
       <p>El modelo aprende de ejemplos históricos mediante clasificación supervisada. Combina árboles de decisión para estimar la probabilidad de que VIIRS detecte fuego en cada celda durante la semana.</p>
       <ul>
-        <li><b>Operativo:</b> usa el clima y los focos hasta el domingo anterior. Sirve para la semana que empieza.</li>
+        <li><b>Operativo:</b> usa ERA5-Land hasta el martes anterior y los focos hasta el domingo. Sirve para la semana que empieza.</li>
         <li><b>Estacional:</b> usa el historial de focos hasta el año anterior y la época del año. Sirve para cualquier fecha futura, pero no sabe si ese año será seco o lluvioso.</li>
       </ul>
     </div>
@@ -502,6 +502,11 @@ const D = /*__DATOS__*/;
     const a = D.anios_prueba;
     if (d.gbm_operativo) item("Prueba " + a[0] + "–" + a[1] + ", modo operativo: el 5 % de celdas de mayor riesgo de cada semana contuvo el " + pct(d.gbm_operativo.captura_5, 0) + " de las celdas con fuego; el 10 %, el " + pct(d.gbm_operativo.captura_10, 0) + ".");
     if (d.gbm_estacional) item("Modo estacional: " + pct(d.gbm_estacional.captura_5, 0) + " y " + pct(d.gbm_estacional.captura_10, 0) + ".");
+    if ([d.gbm_operativo, d.recurrencia, d.gbm_estacional].every(m => m && Number.isFinite(m.captura_nuevos_5))) {
+      item("Focos nuevos (sin detecciones cercanas en las cuatro semanas previas), captura al 5 %: operativo "
+        + pct(d.gbm_operativo.captura_nuevos_5, 2) + ", recurrencia " + pct(d.recurrencia.captura_nuevos_5, 2)
+        + ", estacional " + pct(d.gbm_estacional.captura_nuevos_5, 2) + ".");
+    }
     if (d.provincia) item("El enfoque por provincia, con el mismo territorio señalado: " + pct(d.provincia.captura_5, 0) + " y " + pct(d.provincia.captura_10, 0) + ".");
     if (d.gbm_operativo && d.provincia) item("Para capturar la mitad del fuego hay que señalar el " + pct(d.gbm_operativo.area_50, 1) + " del territorio con el modelo operativo y el " + pct(d.provincia.area_50, 1) + " por provincia.");
   }

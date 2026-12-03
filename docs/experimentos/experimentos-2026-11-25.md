@@ -120,7 +120,7 @@ verificaron dos escépticos que intentaron refutarlo.
 
 ## Seguimiento del 30 de noviembre: selección según el objetivo
 
-> **Alcance histórico.** Este seguimiento utilizó la preparación anterior. Con la preparación causal, en validación el bosque operativo capturó el 39,97 % y el boosting el 37,46 % al vigilar el 5 % de la malla. Para focos nuevos las capturas fueron 17,74 % y 16,70 %, respectivamente. El boosting sigue siendo el algoritmo del mapa publicado. [Resultados de validación](../../reports/tablas/revision_temporal/modelos_validacion.csv).
+> **Actualización con la preparación v2.** En validación 2022–2023, la captura global al 5 % fue 40,24 % para el bosque y 39,57 % para el boosting. Para focos nuevos fue 17,93 % y 20,49 %, respectivamente. El seguimiento de noviembre describe la decisión histórica. [Tabla vigente](../../reports/tablas/modelos_validacion.csv).
 
 En las 101 semanas de validación 2022–2023 se recalculó la captura dentro del 5 % de celdas
 priorizadas cada semana. En la malla completa, el bosque superó al GBM de una semilla en 1,33 puntos

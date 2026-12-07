@@ -6,9 +6,9 @@
 :root {
   --bg: #eef1f2; --panel: #fbfcfc; --ink: #12181c; --ink-2: #47545b; --muted: #77858c; --line: #d3dade;
   --accent: #0b5f7a; --accent-ink: #ffffff; --accent-soft: #dcebf0;
-  --map-out: #e2e7e9; --dept: #f6f7f6; --urban: #b4bdc2; --water: #b7d3ea;
+  --map-out: #e2e7e9; --dept: #f6f7f6; --urban: #526975; --water: #b7d3ea;
   --b-dept: #26323a; --b-muni: #93a0a7;
-  --r1: #e99b78; --r2: #d5683b; --r3: #b33a0a; --r4: #7d1d02;
+  --r1: #dde1d7; --r2: #e7cd8e; --r3: #ce7d39; --r4: #8d351a;
   --obs: #2a78d6; --obs-ring: #fbfcfc; --warn-bg: #fff3d6; --warn-ink: #5c4300;
   --f-display: "Archivo", "Segoe UI", system-ui, sans-serif;
   --f-body: "Inter", "Segoe UI", system-ui, sans-serif;
@@ -18,9 +18,9 @@
   :root:not([data-theme="light"]) {
     --bg: #0e1316; --panel: #151c20; --ink: #e9eef0; --ink-2: #b4c0c6; --muted: #84929a; --line: #2a343a;
     --accent: #5cc0de; --accent-ink: #06222c; --accent-soft: #17323c;
-    --map-out: #090d0f; --dept: #1b2327; --urban: #4b575d; --water: #1f3d55;
+    --map-out: #090d0f; --dept: #1b2327; --urban: #9db4bc; --water: #1f3d55;
     --b-dept: #d2dadd; --b-muni: #56636b;
-    --r1: #873b24; --r2: #be5128; --r3: #eb7443; --r4: #fdaa85;
+    --r1: #323d40; --r2: #736747; --r3: #b17642; --r4: #f4a264;
     --obs: #3987e5; --obs-ring: #0e1316; --warn-bg: #3a2f10; --warn-ink: #f3dc9a;
     color-scheme: dark;
   }
@@ -28,9 +28,9 @@
 :root[data-theme="dark"] {
   --bg: #0e1316; --panel: #151c20; --ink: #e9eef0; --ink-2: #b4c0c6; --muted: #84929a; --line: #2a343a;
   --accent: #5cc0de; --accent-ink: #06222c; --accent-soft: #17323c;
-  --map-out: #090d0f; --dept: #1b2327; --urban: #4b575d; --water: #1f3d55;
+  --map-out: #090d0f; --dept: #1b2327; --urban: #9db4bc; --water: #1f3d55;
   --b-dept: #d2dadd; --b-muni: #56636b;
-  --r1: #873b24; --r2: #be5128; --r3: #eb7443; --r4: #fdaa85;
+  --r1: #323d40; --r2: #736747; --r3: #b17642; --r4: #f4a264;
   --obs: #3987e5; --obs-ring: #0e1316; --warn-bg: #3a2f10; --warn-ink: #f3dc9a;
   color-scheme: dark;
 }
@@ -200,6 +200,13 @@ main,.pie {width:min(90%,1320px);margin:1.25rem auto}
 summary {cursor:pointer}.pie {font-size:.8rem}
 @media(max-width:860px){.escena{display:flex;flex-direction:column}.columna{display:block;width:100%}.escena>.panel{width:100%}.portada{padding:.9rem 4vw 0}.portada nav{gap:1.15rem}.portada p{max-width:65%}main,.pie{width:94%}.panel .top .lugar small{font-size:.75rem}}
 @media(max-width:510px){.portada .marca{font-size:.8rem}.portada nav{justify-content:space-between;gap:.3rem}.portada p{font-size:.82rem}.selector summary span{display:block}.editar{float:none}.selector summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem}.caja h2{font-size:1.25rem}.portada #silueta{right:-10%;opacity:.3}}
+.superficie-mapa {position:relative}
+.clave-mapa {padding:.55rem .8rem;background:var(--panel);border-top:1px solid var(--line);font-size:.8rem}
+.clave-mapa ul {display:flex;gap:.2rem .85rem;flex-wrap:wrap;padding:0;margin:.25rem 0;list-style:none}
+.clave-mapa li {display:flex;align-items:center;gap:.3rem;white-space:nowrap}
+.clave-mapa i {display:inline-block;width:.9rem;height:.7rem;border:1px solid var(--muted)}
+.clave-mapa .urb {border:2px solid var(--urban);background:transparent}
+.clave-mapa .obs {border-radius:50%;width:.65rem;height:.65rem;background:var(--obs)}
 </style>
 
 <div class="hoja">
@@ -247,6 +254,7 @@ summary {cursor:pointer}.pie {font-size:.8rem}
   <section id="mapa-semanal" class="escena" aria-label="Mapa semanal">
    <div class="columna">
     <div class="mapa" id="marco">
+      <div class="superficie-mapa">
       <canvas id="mapa" role="img" aria-label="Mapa de riesgo de incendio del departamento de Cochabamba"></canvas>
       <div class="titulo-semana"><b id="t-semana"></b><small id="t-modo"></small></div>
       <div class="zoom">
@@ -256,6 +264,10 @@ summary {cursor:pointer}.pie {font-size:.8rem}
       </div>
       <div class="escala" id="escala"><span></span><i></i></div>
       <div class="lectura" id="lectura" aria-live="polite"></div>
+      </div>
+      <div class="clave-mapa"><strong>Probabilidad semanal de detección por celda</strong>
+        <ul id="rangos-mapa"></ul><ul><li id="simbolo-urbano"><i class="urb"></i>Contorno urbano · WorldCover</li>
+        <li id="simbolo-foco"><i class="obs"></i>Detección observada · VIIRS</li></ul></div>
     </div>
       <div class="caja">
         <h2>Clases de riesgo</h2>
@@ -404,7 +416,7 @@ const D = /*__DATOS__*/;
       if (k === 255) continue;
       let col = paleta[k];
       if (k === 0 && verContexto && contexto) {
-        if (contexto[i] === 1) col = color.rgb["--urban"]; else if (contexto[i] === 2) col = color.rgb["--water"];
+        if (contexto[i] === 2) col = color.rgb["--water"];
       }
       px[4 * i] = col[0]; px[4 * i + 1] = col[1]; px[4 * i + 2] = col[2]; px[4 * i + 3] = 255;
     }
@@ -420,6 +432,21 @@ const D = /*__DATOS__*/;
     }
     g.stroke();
   }
+  // Borde exterior de las celdas urbanas de la capa de contexto, en coordenadas de malla.
+  function bordeUrbano(capa) {
+    const trazado = new Path2D();
+    function lado(x,y,dx,dy) { trazado.moveTo(x,y); trazado.lineTo(x+dx,y+dy); }
+    for (let i=0; i<capa.length; i++) {
+      if (capa[i]!==1) continue;
+      const x=i%NC, y=Math.floor(i/NC);
+      if (!x || capa[i-1]!==1) lado(x,y,0,1);
+      if (x===NC-1 || capa[i+1]!==1) lado(x+1,y,0,1);
+      if (!y || capa[i-NC]!==1) lado(x,y,1,0);
+      if (y===NF-1 || capa[i+NC]!==1) lado(x,y+1,1,0);
+    }
+    return trazado;
+  }
+  let bordeCiudad;
   function dibujar() {
     if (!estado.clases) return;
     const dpr = window.devicePixelRatio || 1;
@@ -428,6 +455,10 @@ const D = /*__DATOS__*/;
     g.imageSmoothingEnabled = false;
     g.drawImage(fuera, estado.tx, estado.ty, NC * ex(), NF * ey());
     if ($("ver-limites").checked) trazar(D.contorno_municipios, 0.8, color.nombres["--b-muni"]);
+    if (bordeCiudad && $("ver-contexto").checked) {
+      g.save(); g.translate(estado.tx,estado.ty); g.scale(ex(),ey());
+      g.strokeStyle=color.nombres["--urban"]; g.lineWidth=.8/ey(); g.stroke(bordeCiudad); g.restore();
+    }
     trazar(D.contorno_departamento, 1.6, color.nombres["--b-dept"]);
     if (estado.obs && $("ver-focos").checked) {
       const r = Math.max(2.4, Math.min(estado.escala * 0.42, 6));
@@ -519,6 +550,7 @@ const D = /*__DATOS__*/;
     const k = estado.clases[id], fila = Math.floor(id / NC), col = id % NC;
     poner("Riesgo", CLASES[k] + " (" + rango(k) + ")");
     if (muni && muni[id] !== 255) poner("Municipio", nombre(D.municipios[muni[id]]) + ", prov. " + nombre(D.provincia_de_municipio[muni[id]]));
+    if (contexto?.[id] === 1) poner("Entorno", "urbano según WorldCover");
     poner("Centro", (M.norte - (fila + 0.5) * M.celda).toFixed(4) + ", " + (M.oeste + (col + 0.5) * M.celda).toFixed(4), "mono");
     if (estado.obs && estado.obs.indexOf(id) >= 0) poner("Esa semana", "hubo foco observado");
   }
@@ -551,6 +583,10 @@ const D = /*__DATOS__*/;
     $("t-semana").textContent = "Semana " + e.sem + " · " + fechaLarga(e);
     $("t-modo").textContent = "Modo " + estado.modo + (estado.modo === "operativo" && (D.anios_seguimiento || []).includes(e.anio)
       ? " · reconstrucción histórica" : futuro ? " · calendario" : " · evaluación histórica");
+    if (futuro && estado.modo === "estacional") $("t-modo").textContent = "Pronóstico estacional";
+    $("t-modo").textContent += futuro ? " · sin observaciones" :
+      (e.obs.length ? " · con observaciones VIIRS" : " · 0 detecciones observadas");
+    actualizarSimbolos();
     $("resumen-fecha").textContent = fechaLarga(e) + " · " + estado.modo;
     if (!$("evolucion").hidden) pintarSerie();
     $("rot-semana").textContent = "Semana " + e.sem + " de " + e.anio;
@@ -600,7 +636,17 @@ const D = /*__DATOS__*/;
     });
     $("ver-focos").disabled = futuro;
   }
+  function actualizarSimbolos() {
+    $("simbolo-urbano").hidden = !$("ver-contexto").checked;
+    $("simbolo-foco").hidden = !$("ver-focos").checked || !estado.obs?.length;
+  }
   function pintarLeyenda() {
+    const bandas = $("rangos-mapa"); bandas.replaceChildren();
+    CLASES.forEach((nombre,k) => {
+      const li=document.createElement("li"), color=document.createElement("i");
+      color.style.background = k ? "var(--r"+k+")" : "var(--dept)";
+      li.append(color,rango(k)); li.title=nombre; bandas.append(li);
+    });
     const ul = $("leyenda"); ul.textContent = "";
     const tabla = D.evaluacion_vigente === false ? [] : D.clases_prueba[estado.modo] || [];
     for (let k = 4; k >= 0; k--) {
@@ -611,10 +657,6 @@ const D = /*__DATOS__*/;
       s.textContent = rango(k) + (f ? " · en la prueba hubo detección en 1 de cada " + num(Math.round(1 / f)) : "");
       li.append(i, b, s); ul.append(li);
     }
-    const li = document.createElement("li"); li.className = "extra";
-    const foco = document.createElement("em"), p = document.createElement("span"); p.className = "punto";
-    foco.append(p, "Foco observado (VIIRS)");
-    li.append(foco); ul.append(li);
   }
   function pintarDesempeno() {
     const tabla = $("desempeno"); tabla.replaceChildren();
@@ -773,7 +815,7 @@ const D = /*__DATOS__*/;
     }, 700);
   });
   $("fecha").addEventListener("change", (e) => { detener(); irAFecha(e.target.value); });
-  ["ver-focos", "ver-limites", "ver-contexto"].forEach((id) => $(id).addEventListener("change", () => { pintarRejilla(); dibujar(); }));
+  ["ver-focos", "ver-limites", "ver-contexto"].forEach((id) => $(id).addEventListener("change", () => { actualizarSimbolos(); pintarRejilla(); dibujar(); }));
   $("acercar").addEventListener("click", () => zoom(1.6, ancho / 2, alto / 2));
   $("alejar").addEventListener("click", () => zoom(1 / 1.6, ancho / 2, alto / 2));
   $("encuadrar").addEventListener("click", () => { estado.sel = null; encuadrar(); dibujar(); leerCelda(null); });
@@ -826,6 +868,7 @@ const D = /*__DATOS__*/;
   (async function () {
     leerColores();
     [muni, contexto] = await Promise.all([decodificar(D.raster_municipio), decodificar(D.raster_contexto)]);
+    bordeCiudad = bordeUrbano(contexto);
     const sx = new Float64Array(D.municipios.length), sy = new Float64Array(D.municipios.length), n = new Float64Array(D.municipios.length);
     for (let i = 0; i < muni.length; i++) if (muni[i] !== 255) { sx[muni[i]] += i % NC; sy[muni[i]] += Math.floor(i / NC); n[muni[i]]++; }
     centros = D.municipios.map((m, i) => ({ n: nombre(m), x: sx[i] / n[i] + 0.5, y: sy[i] / n[i] + 0.5 })).filter((c) => isFinite(c.x));

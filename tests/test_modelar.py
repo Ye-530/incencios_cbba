@@ -21,7 +21,7 @@ def test_un_modelo_guardado_solo_vale_con_la_misma_preparacion_y_exclusiones(ctx
     assert modelar.modelo_vigente(modelo, ctx, ["prec_7"])                         # focos más recientes: sí vale
     modelo.info["huella"] = None
     assert not modelar.modelo_vigente(modelo, ctx)
-    assert modelar.modelo_vigente(modelos.ModeloProvincia(None, 0.1), ctx)         # la línea base no guarda huella
+    assert not modelar.modelo_vigente(modelos.ModeloProvincia(None, 0.1), ctx)
 
 
 def test_entrenar_o_cargar_dice_si_entreno_y_no_reutiliza_un_modelo_de_otra_preparacion(tmp_path):
@@ -112,3 +112,13 @@ def test_solo_un_ajuste_publicado_identico_hereda_la_firma(tmp_path):
     modelo.otro = True
     joblib.dump(modelo, ruta)
     assert "insumos_entrenamiento" not in modelos.cargar_ajuste(ruta).info["huella"]
+
+
+@pytest.mark.parametrize("cambio", [{"n_iter": 12}, {"parametros": {"max_leaf_nodes": 31}}, {"semillas": [77]}])
+def test_modelo_guardado_respeta_la_configuracion_del_gbm(ctx_sintetico, cambio):
+    from types import SimpleNamespace
+    seleccion = {"operativo": {"n_iter": 10}, "parametros": {}}
+    firma = modelar.firma_gbm(seleccion, "operativo")
+    modelo = SimpleNamespace(info={**firma, "huella": ctx_sintetico.notas["huella"]})
+    assert modelar.modelo_vigente(modelo, ctx_sintetico, ajuste_gbm=firma)
+    assert not modelar.modelo_vigente(modelo, ctx_sintetico, ajuste_gbm={**firma, **cambio})

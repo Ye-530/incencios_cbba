@@ -204,6 +204,8 @@ Partes sueltas: `--que clima_era5`, `capas`, `caminos`, `focos`; sin cuenta, `--
 y cobertura que falten: con las teselas ya bajadas a `data/external/`, el relieve cubre todo el
 departamento, antes solo el 68 %) y `--que clima` (NASA POWER en su malla nativa).
 
+El [cuaderno de preparación](notebooks/03_preparacion/02_preparacion.ipynb) comprueba que cada clave celda-semana sea única y que cada semana pertenezca a un solo período. Antes de entrenar, se puede consultar el [perfil de los 115 predictores](reports/tablas/perfil_tabla_minable.csv), con faltantes, infinitos, extremos y cuartiles separados por entrenamiento, validación y prueba. Estos conteos describen la tabla preparada tras el muestreo semanal.
+
 La tabla minable conserva las capas descargadas para poder auditarlas. En la preparación vigente se excluyen cobertura terrestre, población, caminos, uso del suelo, deforestación y quemas previas de ambos modelos. Las ediciones disponibles no acreditan qué habría conocido el analista antes de cada lunes histórico. El relieve sí se utiliza. El modelo operativo usa ERA5-Land con cinco días de retraso. Por ejemplo, para emitir un lunes, el límite de clima es el martes anterior.
 
 La [huella del entrenamiento](models/metadatos/huella.json) registra la configuración y firmas del contenido meteorológico, de las detecciones y de los conteos nacionales del período de ajuste. Los datos posteriores sirven para predecir. El registro de compatibilidad identifica por SHA-256 los modelos publicados antes de esta mejora. La [selección](models/metadatos/seleccion.json) registra las variables excluidas y el ajuste elegido. Las [decisiones metodológicas](docs/metodologia/decisiones.md) explican los límites de la comparación.

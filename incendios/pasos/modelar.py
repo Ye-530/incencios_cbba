@@ -18,7 +18,6 @@ import argparse
 import json
 import time
 
-
 import joblib
 import numpy as np
 
@@ -74,12 +73,14 @@ def elegir_parametros(ctx, muestra, entrena, valida, carpeta, buscar, rehacer):
     ruta = archivo_modelo(carpeta, "metadatos", "seleccion.json")
     if ruta.exists() and not rehacer and not buscar:
         previa = json.loads(ruta.read_text(encoding="utf-8"))
-        if previa.get("preparacion") == config.VERSION_PREPARACION:
+        if (previa.get("preparacion") == config.VERSION_PREPARACION and previa.get("huella")
+                and not flujo.huellas_distintas(previa["huella"], ctx.notas["huella"])):
             return previa
     # Estas capas describen el pasado con ediciones posteriores y sin archivo de publicación.
     grupos = ctx.constructor.grupos("operativo")
     sin_edicion_historica = [v for g in config.GRUPOS_SIN_EDICION_HISTORICA for v in grupos.get(g, [])]
-    seleccion = {"variante": PREDETERMINADO, "busqueda": [], "preparacion": config.VERSION_PREPARACION}
+    seleccion = {"variante": PREDETERMINADO, "busqueda": [], "preparacion": config.VERSION_PREPARACION,
+                 "huella": ctx.notas["huella"]}
     if buscar:
         print(f"Búsqueda de variantes (régimen operativo, {entrena.sum():,} filas de entrenamiento):")
         for nombre, candidato in CANDIDATOS.items():
@@ -133,19 +134,28 @@ def excluir_en(ctx, regimen, excluir):
     return [v for v in excluir if v in presentes]
 
 
-def modelo_vigente(modelo, ctx, excluir=None):
+def modelo_vigente(modelo, ctx, excluir=None, *, ajuste_gbm=None):
     """¿El modelo guardado se ajustó con los datos, la preparación y las exclusiones de ahora?
 
     Compara la huella que guarda el modelo con la actual (los focos más recientes no cuentan) y, si se
-    indica, la lista de variables excluidas. La línea base por provincia no guarda huella: se acepta.
+    indica, la lista de variables excluidas. La línea base provincial también requiere la misma huella.
     """
     info = getattr(modelo, "info", None)
     if info is None:
-        return True
+        return False
     huella = info.get("huella")
     if not huella or flujo.claves_distintas(huella, ctx.notas["huella"]):
         return False
+    if ajuste_gbm is not None:
+        if any(info.get(clave) != valor for clave, valor in ajuste_gbm.items()):
+            return False
     return excluir is None or sorted(info.get("excluidas", [])) == sorted(excluir)
+
+
+def firma_gbm(seleccion, regimen, semillas=None):
+    """Configuración efectiva que debe coincidir para reutilizar los árboles ajustados."""
+    return {"n_iter": seleccion[regimen]["n_iter"], "parametros": seleccion["parametros"],
+            "semillas": list(semillas or [config.SEMILLA])}
 
 
 def entrenar_o_cargar(ruta, rehacer, fabrica, vigente=None):
@@ -178,15 +188,18 @@ def fase(ctx, muestra, filas, anios_eval, algoritmos, seleccion, nombre, rehacer
     for regimen in REGIMENES:
         for algoritmo in algoritmos:
             extra = {"excluir": excluir_en(ctx, regimen, seleccion["excluir"])}
+            ajuste = None
             if algoritmo == "gbm":
+                ajuste = firma_gbm(seleccion, regimen, semillas)
                 extra.update(seleccion["parametros"], n_iter=seleccion[regimen]["n_iter"], semillas=semillas)
             entrenados[f"{algoritmo}_{regimen}"], nuevo = entrenar_o_cargar(
                 dir_modelos / f"{algoritmo}_{regimen}.joblib", rehacer,
                 lambda a=algoritmo, r=regimen, e=extra: modelos.entrenar(a, r, muestra, ctx, filas=filas, **e),
-                vigente=lambda m, e=extra["excluir"]: modelo_vigente(m, ctx, e))
+                vigente=lambda m, e=extra["excluir"], a=ajuste: modelo_vigente(m, ctx, e, ajuste_gbm=a))
             nuevos.append(nuevo)
     provincia, nuevo = entrenar_o_cargar(dir_modelos / "provincia.joblib", rehacer,
-                                         lambda: modelos.entrenar_provincia(muestra, ctx, filas=filas))
+                                         lambda: modelos.entrenar_provincia(muestra, ctx, filas=filas),
+                                         vigente=lambda m: modelo_vigente(m, ctx))
     nuevos.append(nuevo)
     semanas = ctx.semanas_utiles(*anios_eval)
     # si algún modelo se entrenó en esta llamada, las predicciones guardadas ya no son suyas
@@ -223,7 +236,7 @@ def ablacion(ctx, muestra, filas, seleccion, rehacer):
             dir_modelos / f"sin_{grupo}.joblib", rehacer,
             lambda e=excluir: modelos.entrenar("gbm", "operativo", muestra, ctx, filas=filas, excluir=e,
                                                n_iter=seleccion["operativo"]["n_iter"], **seleccion["parametros"]),
-            vigente=lambda m, e=excluir: modelo_vigente(m, ctx, e))
+            vigente=lambda m, e=excluir: modelo_vigente(m, ctx, e, ajuste_gbm=firma_gbm(seleccion, "operativo")))
         nuevos.append(nuevo)
     if not rehacer and not any(nuevos) and flujo.predicciones_vigentes(dir_pred, ctx.notas["huella"], entrenados):
         print("  predicciones de la ablación ya calculadas")
@@ -254,7 +267,9 @@ def guardar_finales(ctx, muestra, todo, seleccion, rehacer):
             return m
         entrenar_o_cargar(archivo_modelo(dir_modelos, "despliegue", f"final_{regimen}.joblib", escribir=True),
                           rehacer, fabrica,
-                          vigente=lambda m, r=regimen: modelo_vigente(m, ctx, excluir_en(ctx, r, seleccion["excluir"])))
+                          vigente=lambda m, r=regimen: modelo_vigente(
+                              m, ctx, excluir_en(ctx, r, seleccion["excluir"]),
+                              ajuste_gbm=firma_gbm(seleccion, r, config.SEMILLAS_GBM)))
     prediccion.guardar_versiones(ctx.rutas.modelos)
     flujo.anotar_huella(dir_modelos / "metadatos", ctx.notas["huella"])
 

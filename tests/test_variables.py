@@ -212,7 +212,6 @@ def test_la_anomalia_departamental_no_lee_semanas_fuera_del_registro():
 def test_un_hueco_de_clima_en_una_serie_no_contagia_a_las_celdas_de_la_otra():
     c = mundo([])
     t = sem(2017, 36)
-    i = clima.VARS_ANTECEDENTE.index("suelo_sup_7")
     c.clima.valores[0, :, clima.VARS_CLIMA.index("suelo_sup_7")] = np.nan      # la serie 0 se queda sin dato
     c.pesos[:] = 0.0
     c.pesos[: c.n // 2, 0] = 1.0            # la primera mitad de las celdas solo ve la serie 0

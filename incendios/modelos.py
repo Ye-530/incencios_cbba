@@ -22,11 +22,14 @@ def cargar_ajuste(ruta):
     modelo = joblib.load(ruta)
     huella = (getattr(modelo, "info", None) or {}).get("huella")
     registro = ruta.parent.parent / "metadatos" / "insumos_publicados.json"
-    if huella and "insumos_entrenamiento" not in huella and registro.is_file():
+    if (huella or isinstance(modelo, ModeloProvincia)) and "insumos_entrenamiento" not in (huella or {}) and registro.is_file():
         publicado = json.loads(registro.read_text(encoding="utf-8"))
         esperado = publicado["archivos"].get(f"{ruta.parent.name}/{ruta.name}")
         if esperado and sha256_archivo(ruta) == esperado:
-            modelo.info["huella"] = dict(huella, insumos_entrenamiento=publicado["insumos_entrenamiento"])
+            if huella:
+                modelo.info["huella"] = dict(huella, insumos_entrenamiento=publicado["insumos_entrenamiento"])
+            elif publicado.get("huella_provincia"):
+                modelo.info = {"huella": publicado["huella_provincia"]}
     return modelo
 
 
@@ -285,4 +288,6 @@ def entrenar_provincia(muestra, ctx, filas=None, rapido=False, semilla=config.SE
         learning_rate=0.08, max_leaf_nodes=15, min_samples_leaf=50, max_iter=60 if rapido else 200,
         early_stopping=False, random_state=semilla))
     estimador.fit(X, y)
-    return ModeloProvincia(estimador, tasa_neg_del_ajuste(muestra, sel, ctx.n))
+    modelo = ModeloProvincia(estimador, tasa_neg_del_ajuste(muestra, sel, ctx.n))
+    modelo.info = {"huella": ctx.notas["huella"]}
+    return modelo

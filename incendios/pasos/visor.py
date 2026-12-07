@@ -22,8 +22,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from incendios import actualizacion, caminos as red_osm, capas, config, evaluacion as ev, flujo, prediccion
-from incendios.tiempo import info_semana, inicio_semana, semanas_de_anio
+from incendios import clima, actualizacion, caminos as red_osm, capas, config, evaluacion as ev, flujo, prediccion
+from incendios.tiempo import info_semana, inicio_semana, semana_de_fecha, semanas_de_anio
 
 PLANTILLA = Path(__file__).resolve().parents[1] / "visor_plantilla.html"
 MARCA = "/*__DATOS__*/"
@@ -139,6 +139,45 @@ def inventario_variables(grupos, modelo):
             for grupo, nombres in grupos.items()}
 
 
+def raster_medidas(valores, factor=1):
+    """PNG RGB: dos canales conservan el entero; 65535 indica dato ausente."""
+    validos = np.isfinite(valores)
+    redondeados = np.rint(valores[validos] * factor)
+    if np.any((redondeados < 0) | (redondeados >= 65535)):
+        raise ValueError("Una medida excede la escala del visor")
+    enteros = np.full(valores.shape, 65535, dtype=np.uint16)
+    enteros[validos] = redondeados.astype(np.uint16)
+    canales = np.stack([enteros >> 8, enteros & 255, np.zeros_like(enteros)], axis=-1).astype(np.uint8)
+    return png_b64(canales)
+
+
+def medidas_territorio(ctx, estaticas, caminos, series):
+    medidas = {"altitud": raster_medidas(estaticas["elev_media"]),
+               "pendiente": raster_medidas(estaticas["pendiente"], 10),
+               "poblacion": {}, "dias_secos": {}}
+    if caminos:
+        medidas["distancia"] = raster_medidas(caminos.estatica("dist_via_km"), 100)
+    ruta = ctx.rutas.capas / "poblacion.npz"
+    if ruta.is_file():
+        poblacion = capas.cargar(ruta, ctx.malla)
+        anios = {entrada["anio"] for semanas in series.values() for entrada in semanas}
+        for anio in sorted(anios.intersection(poblacion.anios)):
+            medidas["poblacion"][str(anio)] = raster_medidas(poblacion.anual("poblacion", anio))
+    indice = clima.VARS_ANTECEDENTE.index("dias_sin_lluvia")
+    for clave, semanas in series.items():
+        if not clave.startswith("operativo_"):
+            continue
+        for entrada in semanas:
+            semana = semana_de_fecha(entrada["ini"])
+            if ctx.clima.disponible(semana):
+                por_serie = ctx.clima.antecedente(semana)[:, indice:indice + 1]
+                dias = ctx.constructor._a_celdas(por_serie).ravel()
+                mapa = np.full(ctx.malla.forma, np.nan, dtype=np.float32)
+                mapa.flat[ctx.idx] = dias
+                medidas["dias_secos"][entrada["ini"]] = raster_medidas(mapa)
+    return medidas
+
+
 def contexto_prioridades(series, malla, estaticas, caminos):
     """Consulta las capas en la celda de cada prioridad sin modificar sus probabilidades."""
     coordenadas = {(p[0], p[1]) for semanas in series.values() for semana in semanas for p in semana["top"]}
@@ -243,6 +282,7 @@ def main(argv=None):
     caminos = capas.cargar(ruta_vias, m) if ruta_vias.exists() else None
     datos = {
         **cartografia_local(m, est, ctx.rutas.capas / "osm"),
+        "medidas": medidas_territorio(ctx, est, caminos, series),
         "variables_despliegue": {modo: inventario_variables(ctx.constructor.grupos(modo), ajuste)
                                 for modo, ajuste in (("operativo", modelo_op), ("estacional", modelo))},
         "territorio": contexto_prioridades(series, m, est, caminos),

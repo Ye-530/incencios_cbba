@@ -213,6 +213,7 @@ summary {cursor:pointer}.pie {font-size:.8rem}
 :root {--via:#504767}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--via:#c3b9dc}}
 :root[data-theme="dark"]{--via:#c3b9dc}
+#datos-celda dl{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:.3rem .8rem}#datos-celda dd{margin:0;font-variant-numeric:tabular-nums}
 </style>
 
 <div class="hoja">
@@ -260,7 +261,7 @@ summary {cursor:pointer}.pie {font-size:.8rem}
   <section id="mapa-semanal" class="escena" aria-label="Mapa semanal">
    <div class="columna">
     <div class="mapa" id="marco">
-      <div class="capas-base"><label>Ver mapa de <select id="base-mapa"><option value="riesgo">Riesgo semanal</option><option value="vegetacion">Vegetación · 2021</option></select></label>
+      <div class="capas-base"><label>Ver mapa de <select id="base-mapa"><option value="riesgo">Riesgo semanal</option><option value="vegetacion">Vegetación · 2021</option><option value="altitud">Altitud media</option><option value="pendiente">Pendiente media</option><option value="poblacion">Población relativa</option><option value="distancia">Distancia a una vía</option><option value="dias_secos">Días sin lluvia</option></select></label>
         <label><input type="checkbox" id="ver-carreteras" checked> Carreteras principales</label></div>
       <div class="superficie-mapa">
       <canvas id="mapa" role="img" aria-label="Mapa de riesgo de incendio del departamento de Cochabamba"></canvas>
@@ -277,6 +278,9 @@ summary {cursor:pointer}.pie {font-size:.8rem}
         <ul id="rangos-mapa"></ul><ul><li id="simbolo-urbano"><i class="urb"></i>Contorno urbano · WorldCover</li>
         <li id="simbolo-via"><i class="via"></i>Carreteras principales · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></li><li id="simbolo-foco"><i class="obs"></i>Detección observada · VIIRS</li></ul></div>
     </div>
+      <div class="caja"><h2>Territorio bajo el cursor o seleccionado</h2>
+      <div id="datos-celda"></div>
+      <p>El relieve interviene en ambos modelos. Los días sin lluvia describen el clima antecedente del operativo; la humedad de la vegetación requeriría otra medición. WorldPop se muestra como indicador relativo de concentración de población; el valor está redondeado y no representa un censo de habitantes por celda. La cobertura y las vías sirven de contexto.</p></div>
       <div class="caja">
         <h2>Clases de riesgo</h2>
         <ul class="leyenda" id="leyenda"></ul>
@@ -371,15 +375,15 @@ const D = /*__DATOS__*/;
   let muni = null, contexto = null, centros = [], ancho = 0, alto = 0, color = {};
 
   // ---------- datos
-  function decodificar(b64) {
+  function decodificar(b64, doble=false) {
     return new Promise((ok, mal) => {
       const img = new Image();
       img.onload = () => {
         const c = document.createElement("canvas"); c.width = NC; c.height = NF;
         const x = c.getContext("2d", { willReadFrequently: true });
         x.drawImage(img, 0, 0);
-        const px = x.getImageData(0, 0, NC, NF).data, v = new Uint8Array(NC * NF);
-        for (let i = 0; i < v.length; i++) v[i] = px[4 * i];
+        const px = x.getImageData(0, 0, NC, NF).data, v = doble ? new Uint16Array(NC * NF) : new Uint8Array(NC * NF);
+        for (let i = 0; i < v.length; i++) v[i] = doble ? 256*px[4*i]+px[4*i+1] : px[4*i];
         ok(v);
       };
       img.onerror = mal;
@@ -419,18 +423,59 @@ const D = /*__DATOS__*/;
   const verdes = ["#edeadf","#c6dfad","#91c588","#529e69","#216645"];
   const leyendaVerde = ["0 %","1–25 %","26–50 %","51–75 %","76–100 %"];
   const rgbVerdes = verdes.map(h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16)));
+  const medidas = {
+    altitud:{titulo:"Altitud media · Copernicus DEM", unidad:"m s. n. m.", divisor:1, cortes:[500,1500,2500,3500]},
+    pendiente:{titulo:"Pendiente media · Copernicus DEM", unidad:"°", divisor:10, cortes:[5,15,25,35]},
+    poblacion:{titulo:"Población relativa · WorldPop", unidad:"valor agregado", divisor:1, cortes:[1,5,15,40]},
+    distancia:{titulo:"Distancia a celda con vía · OpenStreetMap", unidad:"km", divisor:100, cortes:[0.01,1,5,10]},
+    dias_secos:{titulo:"Días consecutivos con menos de 1 mm de lluvia · clima antecedente", unidad:"días", divisor:1, cortes:[2,7,15,30]}
+  };
+  const tonos = ["#f3eddf","#dfc797","#bb955e","#89693f","#513824"];
+  const rgbTonos = tonos.map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
+  const escalas = {};
+  const decodificada = b64 => b64 ? decodificar(b64,true) : Promise.resolve(null);
+  function tituloMedida(clave) {
+    return medidas[clave].titulo+(clave==="poblacion" ? " "+estado.anio : "");
+  }
+  function detalleCelda(id) {
+    const panel=$("datos-celda"); panel.replaceChildren();
+    if(id===null || !estado.clases || estado.clases[id]===255) {
+      panel.textContent="Toque el mapa o seleccione una prioridad para consultar una celda."; return;
+    }
+    const encabezado=document.createElement("strong"); encabezado.textContent="Celda "+id; panel.append(encabezado);
+    const lista=document.createElement("dl");
+    for(const [clave,def] of Object.entries(medidas)) {
+      const v=escalas[clave]?.[id], dt=document.createElement("dt"), dd=document.createElement("dd");
+      dt.textContent=tituloMedida(clave);
+      dd.textContent=v==null || v===65535 ? "Sin dato para este modo y período" :
+        num(v/def.divisor,def.divisor===100?2:def.divisor===10?1:0)+" "+def.unidad;
+      lista.append(dt,dd);
+    }
+    const cobertura=document.createElement("dt"), dato=document.createElement("dd");
+    cobertura.textContent="Vegetación · WorldCover 2021";
+    dato.textContent=!vegetacion || vegetacion[id]===255 ? "Sin dato" : vegetacion[id]+" %";
+    lista.append(cobertura,dato); panel.append(lista);
+  }
   const verVegetacion = () => $("base-mapa").value === "vegetacion";
   let vegetacion, trazadoVial, recorteVial;
   function pintarRejilla() {
     const img = gf.createImageData(NC, NF), px = img.data, c = estado.clases;
     const paleta = [color.rgb["--dept"], color.rgb["--r1"], color.rgb["--r2"], color.rgb["--r3"], color.rgb["--r4"]];
     const verContexto = $("ver-contexto").checked;
-    const verde = verVegetacion();
+    const verde = verVegetacion(), clave=$("base-mapa").value, medida=medidas[clave], valores=escalas[clave];
     for (let i = 0; i < c.length; i++) {
       const k = c[i];
       if (k === 255) continue;
       let col = verde ? (vegetacion[i] === 255 ? color.rgb["--map-out"] : rgbVerdes[Math.ceil(vegetacion[i]/25)]) : paleta[k];
-      if (!verde && k === 0 && verContexto && contexto) {
+      if (medida) {
+        const v=valores?.[i];
+        if (v==null || v===65535) col=color.rgb["--map-out"];
+        else {
+          const n=v/medida.divisor, banda=medida.cortes.findIndex(corte=>n<corte);
+          col=rgbTonos[banda<0?4:banda];
+        }
+      }
+      if (!medida && !verde && k === 0 && verContexto && contexto) {
         if (contexto[i] === 2) col = color.rgb["--water"];
       }
       px[4 * i] = col[0]; px[4 * i + 1] = col[1]; px[4 * i + 2] = col[2]; px[4 * i + 3] = 255;
@@ -565,6 +610,7 @@ const D = /*__DATOS__*/;
     return a[1] === b[1] ? a[2] + " al " + fin : a[2] + " de " + MESES[a[1] - 1] + " al " + fin;
   }
   function leerCelda(id) {
+    detalleCelda(id);
     const caja = $("lectura");
     caja.textContent = "";
     const poner = (etiqueta, valor, clase) => {
@@ -675,13 +721,21 @@ const D = /*__DATOS__*/;
   function pintarLeyenda() {
     const bandas = $("rangos-mapa"); bandas.replaceChildren();
     const verde = verVegetacion();
-    $("titulo-verde").hidden = !verde;
+    const clave=$("base-mapa").value, medida=medidas[clave];
+    $("titulo-verde").hidden = !(verde || medida);
+    $("titulo-verde").textContent=medida ? tituloMedida(clave) : "Vegetación · WorldCover 2021";
     $("titulo-clave").textContent = verde ? "Vegetación en la celda · WorldCover 2021 (incluye cultivos y humedales)" : "Probabilidad semanal de detección por celda";
+    if(medida) $("titulo-clave").textContent=tituloMedida(clave)+" ("+medida.unidad+")";
     CLASES.forEach((nombre,k) => {
       const li=document.createElement("li"), color=document.createElement("i");
       color.style.background = k ? "var(--r"+k+")" : "var(--dept)";
       if (verde) color.style.background = verdes[k];
-      li.append(color,verde ? leyendaVerde[k] : rango(k)); if (!verde) li.title=nombre; bandas.append(li);
+      let texto=verde ? leyendaVerde[k] : rango(k);
+      if(medida) {
+        const c=medida.cortes.map(v=>v.toLocaleString("es-BO"));
+        texto=k===0?"< "+c[0]:k===4?"≥ "+c[3]:c[k-1]+" a < "+c[k]; color.style.background=tonos[k];
+      }
+      li.append(color,texto); if (!verde && !medida) li.title=nombre; bandas.append(li);
     });
     const ul = $("leyenda"); ul.textContent = "";
     const tabla = D.evaluacion_vigente === false ? [] : D.clases_prueba[estado.modo] || [];
@@ -726,8 +780,14 @@ const D = /*__DATOS__*/;
   // ---------- flujo
   async function mostrar() {
     const serie = serieActual(), k = estado.k;
-    const clases = await clasesDe(serie, k);
+    const e=semanaActual();
+    const [clases,poblacion,secos] = await Promise.all([clasesDe(serie,k),
+      decodificada(D.medidas?.poblacion?.[e.anio]),decodificada(estado.modo==="operativo" && D.medidas?.dias_secos?.[e.ini])]);
     if (serie !== serieActual() || k !== estado.k) return;       // ya se pidió otra semana
+    escalas.poblacion=poblacion; escalas.dias_secos=secos;
+    for (const opt of $("base-mapa").options) if(medidas[opt.value]) opt.disabled=!escalas[opt.value];
+    if (medidas[$("base-mapa").value] && !escalas[$("base-mapa").value]) $("base-mapa").value="riesgo";
+    pintarLeyenda();
     estado.clases = clases; estado.obs = celdasObservadas(semanaActual());
     pintarRejilla(); dibujar(); actualizarPanel(); leerCelda(estado.sel);
     try { localStorage.setItem("visor-incendios", JSON.stringify({ modo: estado.modo, anio: estado.anio, k: estado.k })); } catch (e) { /* sin almacenamiento */ }
@@ -877,7 +937,7 @@ const D = /*__DATOS__*/;
   $("fecha").addEventListener("change", (e) => { detener(); irAFecha(e.target.value); });
   $("base-mapa").addEventListener("change", () => {
     pintarLeyenda(); pintarRejilla(); dibujar(); leerCelda(estado.sel);
-    $("mapa").setAttribute("aria-label", verVegetacion() ? "Cobertura vegetal de Cochabamba en 2021" : "Probabilidad semanal de detección en Cochabamba");
+    $("mapa").setAttribute("aria-label", medidas[$("base-mapa").value] ? tituloMedida($("base-mapa").value) : verVegetacion() ? "Cobertura vegetal de Cochabamba en 2021" : "Probabilidad semanal de detección en Cochabamba");
   });
   ["ver-carreteras", "ver-focos", "ver-limites", "ver-contexto"].forEach((id) => $(id).addEventListener("change", () => { actualizarSimbolos(); pintarRejilla(); dibujar(); }));
   $("acercar").addEventListener("click", () => zoom(1.6, ancho / 2, alto / 2));
@@ -932,6 +992,7 @@ const D = /*__DATOS__*/;
   (async function () {
     leerColores();
     [muni, contexto] = await Promise.all([decodificar(D.raster_municipio), decodificar(D.raster_contexto)]);
+    for (const clave of ["altitud","pendiente","distancia"]) escalas[clave]=await decodificada(D.medidas?.[clave]);
     if (D.raster_vegetacion) vegetacion=await decodificar(D.raster_vegetacion);
     $("base-mapa").options[1].disabled = !vegetacion;
     trazadoVial = caminoDeLineas(D.carreteras || []);

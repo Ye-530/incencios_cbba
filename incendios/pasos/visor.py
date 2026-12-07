@@ -158,17 +158,15 @@ def medidas_territorio(ctx, estaticas, caminos, series):
         for anio in sorted(anios.intersection(poblacion.anios)):
             medidas["poblacion"][str(anio)] = raster_medidas(poblacion.anual("poblacion", anio))
     indice = clima.VARS_ANTECEDENTE.index("dias_sin_lluvia")
-    for clave, semanas in series.items():
-        if not clave.startswith("operativo_"):
-            continue
-        for entrada in semanas:
-            semana = semana_de_fecha(entrada["ini"])
-            if ctx.clima.disponible(semana):
-                por_serie = ctx.clima.antecedente(semana)[:, indice:indice + 1]
-                dias = ctx.constructor._a_celdas(por_serie).ravel()
-                mapa = np.full(ctx.malla.forma, np.nan, dtype=np.float32)
-                mapa.flat[ctx.idx] = dias
-                medidas["dias_secos"][entrada["ini"]] = raster_medidas(mapa)
+    fechas = sorted({e["ini"] for semanas in series.values() for e in semanas})
+    for fecha in fechas:
+        semana = semana_de_fecha(fecha)
+        if ctx.clima.disponible(semana):
+            por_serie = ctx.clima.antecedente(semana)[:, indice:indice + 1]
+            dias = ctx.constructor._a_celdas(por_serie).ravel()
+            mapa = np.full(ctx.malla.forma, np.nan, dtype=np.float32)
+            mapa.flat[ctx.idx] = dias
+            medidas["dias_secos"][fecha] = raster_medidas(mapa)
     return medidas
 
 

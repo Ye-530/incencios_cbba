@@ -281,7 +281,7 @@ summary {cursor:pointer}.pie {font-size:.8rem}
       <div class="caja"><h2>Territorio bajo el cursor o seleccionado</h2>
       <div id="datos-celda"></div>
       <p id="cortes-locales"></p>
-      <p>El relieve interviene en ambos modelos. Los días sin lluvia describen el clima antecedente del operativo; la humedad de la vegetación requeriría otra medición. WorldPop se muestra como indicador relativo de concentración de población; el valor está redondeado y no representa un censo de habitantes por celda. La cobertura y las vías sirven de contexto.</p></div>
+      <p>El relieve interviene en ambos modelos. Los días sin lluvia se pueden consultar en ambos modos cuando existe clima antecedente para esa semana. El modelo operativo utiliza esta medida y en el estacional se muestra como contexto; la humedad de la vegetación requeriría otra medición. WorldPop se muestra como indicador relativo de concentración de población; el valor está redondeado y no representa un censo de habitantes por celda. La cobertura y las vías sirven de contexto.</p></div>
       <div class="caja">
         <h2>Clases de riesgo</h2>
         <ul class="leyenda" id="leyenda"></ul>
@@ -800,7 +800,7 @@ const D = /*__DATOS__*/;
     const e=semanaActual();
     const referencia=Math.max(...Object.keys(D.cobertura_anual || {}).map(Number).filter(a=>a<=e.anio));
     const [clases,poblacion,secos,cobertura,natural,urbana] = await Promise.all([clasesDe(serie,k),
-      decodificada(D.medidas?.poblacion?.[e.anio]),decodificada(estado.modo==="operativo" && D.medidas?.dias_secos?.[e.ini]),
+      decodificada(D.medidas?.poblacion?.[e.anio]),decodificada(D.medidas?.dias_secos?.[e.ini]),
       Number.isFinite(referencia) ? decodificar(D.cobertura_anual[referencia]) : null,
       D.vegetacion_anual?.[referencia] ? decodificar(D.vegetacion_anual[referencia]) : null,
       D.urbano_anual?.[referencia] ? decodificar(D.urbano_anual[referencia]) : null]);
@@ -819,6 +819,8 @@ const D = /*__DATOS__*/;
     const opcion=$("base-mapa").querySelector('[value="cobertura"]');
     opcion.disabled=!suelo; opcion.textContent=suelo ? "Tipo de cobertura predominante · "+anioSuelo : "Cobertura anual sin dato";
     if(!suelo && opcion.selected) $("base-mapa").value="riesgo";
+    const opcionLluvia=$("base-mapa").querySelector('[value="dias_secos"]');
+    opcionLluvia.textContent=secos ? "Días sin lluvia" : "Días sin lluvia · sin datos para esta semana";
     escalas.poblacion=poblacion; escalas.dias_secos=secos;
     for (const opt of $("base-mapa").options) if(medidas[opt.value]) opt.disabled=!escalas[opt.value];
     if (medidas[$("base-mapa").value] && !escalas[$("base-mapa").value]) $("base-mapa").value="riesgo";

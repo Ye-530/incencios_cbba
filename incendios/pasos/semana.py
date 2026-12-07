@@ -29,8 +29,10 @@ import shutil
 import sys
 import time
 from datetime import date, datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from incendios import actualizacion, flujo, modelos, prediccion
+from incendios import actualizacion, evaluacion, flujo, modelos, prediccion
 from incendios.malla import malla_cochabamba
 from incendios.pasos import comparar, descargar as dd, evaluar, modelar, preparar, visor
 from incendios.rutas import PunteroLFS, Rutas
@@ -136,10 +138,22 @@ def reentrenar(ctx, motivo, hoy):
 def predecir_semana(ctx, lunes):
     try:
         r = prediccion.predecir(ctx, str(lunes), "operativo")
+    except prediccion.PreparacionIncompatible:
+        raise
     except (ValueError, FileNotFoundError) as error:
         r = prediccion.predecir(ctx, str(lunes), "estacional")
+        r["avisos"].insert(0, f"Se utilizó el modo estacional: {error}")
         print(f"  modo operativo no disponible ({error}); se generó el estacional.")
-    archivos = prediccion.guardar_prediccion(ctx, r, ctx.rutas.semanal / str(lunes))
+    semanal = ctx.rutas.semanal
+    semanal.mkdir(parents=True, exist_ok=True)
+    destino = semanal / str(lunes)
+    with TemporaryDirectory(dir=semanal, prefix=".emision-") as temporal:
+        productos = Path(temporal) / "productos"
+        archivos = prediccion.guardar_prediccion(ctx, r, productos)
+        if destino.exists():
+            raise FileExistsError(f"Ya existe una entrega en {destino}. Consulte su resumen y el registro semanal.")
+        productos.rename(destino)
+    archivos = {k: destino / p.name for k, p in archivos.items()}
     info = r["info"]
     print(f"\nRiesgo {r['modo']}, semana del {info['inicio']} al {info['fin']}: "
           f"{r['prob'].sum():.0f} celdas esperadas con fuego de {ctx.n:,}")
@@ -156,7 +170,7 @@ def regenerar_visor(ctx):
               "(no vienen en el zip; se crean al entrenar). El mapa de la semana ya quedó guardado.")
         return
     try:
-        paso("visor", visor.main)
+        visor.generar(ctx)
     except Exception as error:  # noqa: BLE001 - la predicción de la semana ya está guardada
         print(f"\nEl visor no se pudo regenerar: {str(error)[:300]}")
 
@@ -170,28 +184,42 @@ def actualizar(args):
     hechos = {} if args.sin_descargar else descargar(rutas, dd.leer_credenciales(), hoy)
 
     ctx = flujo.cargar_todo(rutas)
+    return emitir_y_actualizar(ctx, lunes, hoy, hechos, args)
+
+
+def emitir_y_actualizar(ctx, lunes, hoy, hechos, args):
+    rutas = ctx.rutas
     motivo = motivo_para_reentrenar(ctx)
     if motivo and args.no_reentrenar:
         print(f"\nAVISO: {motivo}. Reentrene con: python -m incendios entrenar (o quite --no-reentrenar).")
     elif motivo:
         reentrenar(ctx, motivo, hoy)
 
-    try:
-        r, archivos = predecir_semana(ctx, lunes)
-    except prediccion.PreparacionIncompatible as error:
-        print(f"Semana sin mapa: {error}")
-        return 2
     registro = rutas.semanal / "registro.jsonl"
-    registro.parent.mkdir(parents=True, exist_ok=True)
-    with open(registro, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"cuando": datetime.now().isoformat(timespec="minutes"), "semana": str(lunes),
-                            "modo": r["modo"], "descargas": hechos,
-                            "reentrenado": bool(motivo and not args.no_reentrenar),
-                            "celdas_esperadas": round(float(r["prob"].sum()), 1), "avisos": r["avisos"],
-                            "mapa": str(archivos["mapa_png"])}, ensure_ascii=False) + "\n")
+    emitida = registro.exists() and any(json.loads(linea)["semana"] == str(lunes)
+                                       for linea in registro.read_text(encoding="utf8").splitlines() if linea.strip())
+    if emitida:
+        print(f"Ya existe una emisión registrada para {lunes}. Se conserva el mapa publicado.")
+    else:
+        try:
+            r, archivos = predecir_semana(ctx, lunes)
+        except prediccion.PreparacionIncompatible as error:
+            print(f"Semana sin mapa: {error}")
+            return 2
+        registro.parent.mkdir(parents=True, exist_ok=True)
+        with open(registro, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"cuando": datetime.now().isoformat(timespec="minutes"), "semana": str(lunes),
+                                "modo": r["modo"], "descargas": hechos,
+                                "reentrenado": bool(motivo and not args.no_reentrenar),
+                                "celdas_esperadas": round(float(r["prob"].sum()), 1), "avisos": r["avisos"],
+                                "mapa": archivos["mapa_png"].relative_to(rutas.salida).as_posix()},
+                               ensure_ascii=False) + "\n")
+    rutas.tablas.mkdir(parents=True, exist_ok=True)
+    seguimiento = evaluacion.seguimiento_archivado(ctx)
+    seguimiento.to_csv(rutas.tablas / "seguimiento_mapas_archivados.csv", index=False)
     if not args.sin_visor:
         regenerar_visor(ctx)
-    print(f"\nListo: {archivos['mapa_png'].parent}")
+    print(f"\nListo: {rutas.semanal / str(lunes)}")
 
 
 def main(argv=None):

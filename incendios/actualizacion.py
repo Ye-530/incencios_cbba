@@ -6,6 +6,7 @@
 """
 import hashlib
 import json
+import time
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -21,7 +22,11 @@ MESES_A_REFRESCAR = 3       # ERA5T (los últimos ~3 meses) se corrige; el mes e
 
 def archivos_del_mes(carpeta, anio, mes):
     """NetCDF de ese mes: uno, o dos mitades (_a, _b) si el CDS no aceptó el mes entero."""
-    return sorted(Path(carpeta).glob(f"era5land_{anio}_{mes:02d}*.nc"))
+    mes_entero = era5.archivo_mes(Path(carpeta), anio, mes)
+    if mes_entero.is_file():
+        return [mes_entero]
+    mitades = [mes_entero.with_name(f"{mes_entero.stem}_{letra}.nc") for letra in ("a", "b")]
+    return mitades if all(p.is_file() for p in mitades) else []
 
 
 def meses_pendientes(carpeta, hoy, desde=INICIO_CLIMA, refrescar=MESES_A_REFRESCAR):
@@ -53,7 +58,15 @@ def _escribir(tabla, destino):
     destino.parent.mkdir(parents=True, exist_ok=True)
     temporal = destino.with_name(destino.name + ".parcial.csv.gz")
     tabla.to_csv(temporal, index=False, lineterminator="\n", compression={"method": "gzip", "mtime": 0})
-    temporal.replace(destino)
+    # En Windows un lector breve (por ejemplo Git LFS) puede bloquear el reemplazo.
+    for intento in range(11):
+        try:
+            temporal.replace(destino)
+            return
+        except PermissionError:
+            if intento == 10:
+                raise
+            time.sleep(1)
 
 
 def _firma(entradas):
@@ -119,6 +132,10 @@ def armar_clima_era5(carpeta_meses, malla, mascara, destino, margen=1, exigir_de
     if len(faltan):
         raise ValueError(f"Faltan {len(faltan)} días de clima ERA5-Land, el primero {faltan[0].date()}: "
                          f"vuelva a ejecutar --que clima_era5 para bajar los meses que fallaron.")
+    if tabla.duplicated(["provincia", "fecha"]).any() or tabla.groupby("provincia").size().ne(len(fechas)).any():
+        raise ValueError("Clima ERA5-Land con días duplicados o ausentes en alguna serie; revise los meses de origen.")
+    if not np.isfinite(tabla["precipitacion"]).all() or (tabla["precipitacion"] < 0).any():
+        raise ValueError("Clima ERA5-Land con precipitación sin dato; revise los meses de origen.")
     _escribir(tabla, destino)
     return Path(destino), completo
 

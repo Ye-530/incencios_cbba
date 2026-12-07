@@ -18,7 +18,7 @@ from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.patches import Rectangle
 
 from incendios import clima as mod_clima
-from incendios import config, flujo, focos as mod_focos, graficos as g
+from incendios import capas, config, flujo, focos as mod_focos, graficos as g
 from incendios.tiempo import inicio_semana
 
 ERA5_PASO = 0.1          # grados: tamaño de celda de ERA5-Land (incendios/era5.py)
@@ -70,9 +70,15 @@ def cobertura_capas(ctx, focos_depto, tablas):
     area = ctx.malla.area_km2().ravel()[ctx.idx]
     celdas_foco = focos_depto["celda"].to_numpy()
     filas = []
-    for capa, variable in (("Relieve (Copernicus DEM 30 m)", "elev_media"),
-                           ("Cobertura de suelo (ESA WorldCover 10 m)", "lc_arbol")):
-        valido = np.isfinite(est[variable].ravel())
+    fuentes = {"Relieve (Copernicus DEM 30 m)": est["elev_media"]}
+    ruta = ctx.rutas.capas / "cobertura.npz"
+    if ruta.is_file():
+        suelo = capas.cargar(ruta, ctx.malla)
+        anio = max(suelo.anios)
+        est["cobertura_anual"] = suelo.anual("bosque", anio)
+        fuentes[f"Cobertura de suelo (MapBiomas {anio})"] = est["cobertura_anual"]
+    for capa, valores in fuentes.items():
+        valido = np.isfinite(valores.ravel())
         filas.append({"capa": capa,
                       "celdas_con_dato": int(valido[ctx.idx].sum()),
                       "celdas_sin_dato": int((~valido[ctx.idx]).sum()),
@@ -131,12 +137,10 @@ def figura_cobertura(ctx, focos_depto, est, limite, tabla, ruta):
     sin_dem = (~con_dem & ctx.mascara).sum() / ctx.mascara.sum()
     if sin_dem >= 0.01:                      # el borde del relieve solo tiene sentido si falta en una zona apreciable
         ax.contour(lon, lat, con_dem.astype(float), levels=[0.5], colors=[g.NARANJA], linewidths=1.6, zorder=4)
-    con_lc = np.isfinite(est["lc_arbol"])
-    if (~con_lc & ctx.mascara).any():
-        lat_limite = lat[np.flatnonzero(con_lc.any(axis=1)).max()] - m.celda / 2
-        ax.plot([oeste, este], [lat_limite, lat_limite], color=g.TINTA, linewidth=1.2, zorder=4)
-        ax.text(oeste + 0.04, lat_limite - 0.30, "Al sur de la línea negra\nno hay cobertura de suelo",
-                ha="left", va="top", fontsize=8.5, color=g.TINTA)
+    if "cobertura_anual" in est:
+        faltantes = ~np.isfinite(est["cobertura_anual"]) & ctx.mascara
+        if faltantes.any() and not faltantes.all():
+            ax.contour(lon, lat, faltantes.astype(float), levels=[0.5], colors=[g.TINTA], linewidths=1)
     filas, cols = np.nonzero(con_dem)
     ax.text(lon[cols.min()] + 0.04, lat[filas.min()] - 0.06,
             f"Recuadro con relieve:\n{tabla.iloc[0].celdas_sin_dato} celdas sin dato,\n"
@@ -221,8 +225,11 @@ def figura_suelo(crudo, ruta):
 
 def main(argv=None):
     argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args(argv)
+    auditar_contexto(flujo.cargar_todo())
+
+
+def auditar_contexto(ctx):
     g.estilo()
-    ctx = flujo.cargar_todo()
     tablas, figuras = ctx.rutas.tablas, ctx.rutas.figuras
     tablas.mkdir(parents=True, exist_ok=True)
     geo = ctx.rutas.geo

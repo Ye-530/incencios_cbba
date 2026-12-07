@@ -247,7 +247,10 @@ def opciones(argv=None):
 
 def main(argv=None):
     args = opciones(argv)
-    ctx = flujo.cargar_todo()
+    generar(flujo.cargar_todo(), args.solo_contenido)
+
+
+def generar(ctx, solo_contenido=None):
     geo = ctx.rutas.geo
     municipios_gj = json.loads((geo / "cochabamba_municipios.geojson").read_text(encoding="utf-8"))
     limite_gj = json.loads((geo / "cochabamba_limite.geojson").read_text(encoding="utf-8"))
@@ -347,7 +350,7 @@ def main(argv=None):
             for nombre in ("gbm_operativo", "bosque_operativo", "gbm_estacional", "provincia", "recurrencia") if nombre in t_pru},
         "clases_prueba": resumen["clases"],
     }
-    escribir_visor(datos, ctx.rutas.visor, args.solo_contenido)
+    escribir_visor(datos, ctx.rutas.visor, solo_contenido)
 
 
 def escribir_visor(datos, destino, solo_contenido=None):

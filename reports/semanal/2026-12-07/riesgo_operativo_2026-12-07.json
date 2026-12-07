@@ -1,0 +1,23 @@
+{
+ "semana_inicio": "2026-12-07",
+ "semana_fin": "2026-12-13",
+ "anio_iso": 2026,
+ "semana_iso": 50,
+ "modo": "operativo",
+ "umbrales": [
+  0.0003,
+  0.001,
+  0.003,
+  0.01
+ ],
+ "celdas_por_clase": {
+  "Muy bajo": 177007,
+  "Bajo": 7819,
+  "Moderado": 246,
+  "Alto": 0,
+  "Muy alto": 0
+ },
+ "celdas_esperadas_con_fuego": 16.90245819091797,
+ "probabilidad_maxima": 0.002600335516035557,
+ "avisos": []
+}

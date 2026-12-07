@@ -22,7 +22,7 @@ def test_los_meses_pendientes_son_los_que_faltan_y_los_ultimos(tmp_path):
             era5.archivo_mes(tmp_path, anio, mes).write_bytes(b"x")
     pendientes = actualizacion.meses_pendientes(tmp_path, date(2026, 11, 18))
     assert [(a, m) for a, m, _ in pendientes] == [(2015, 3), (2026, 9), (2026, 10), (2026, 11)]
-    assert pendientes[0][2] is None and pendientes[-1][2] == date(2026, 11, 12)   # el mes en curso, hasta lo publicado
+    assert pendientes[0][2] is None and pendientes[-1][2] == date(2026, 11, 13)   # el mes en curso, hasta lo publicado
 
 
 def test_un_mes_bajado_en_dos_mitades_cuenta_como_bajado(tmp_path):
@@ -174,3 +174,42 @@ def test_semana_incompatible_no_publica_ni_anuncia_mapa(monkeypatch, tmp_path, c
     salida = capsys.readouterr().out
     assert "Semana sin mapa" in salida and "se usa el estacional" not in salida
     assert not rutas.semanal.exists()
+
+
+def test_mes_incompleto_o_temporal_no_cuenta_como_descarga(tmp_path):
+    mes = era5.archivo_mes(tmp_path, 2025, 3)
+    mes.with_suffix(".parcial.nc").touch()
+    mes.with_name(mes.stem + "_a.nc").touch()
+    assert actualizacion.archivos_del_mes(tmp_path, 2025, 3) == []
+    mes.touch()
+    assert actualizacion.archivos_del_mes(tmp_path, 2025, 3) == [mes]
+
+def test_no_publica_dias_sin_lluvia_medida(meses, tmp_path, monkeypatch):
+    original = actualizacion._diario_del_anio
+    def incompleta(*args):
+        tabla = original(*args)
+        tabla.loc[tabla.index[0], "precipitacion"] = np.nan
+        return tabla
+    monkeypatch.setattr(actualizacion, "_diario_del_anio", incompleta)
+    destino = tmp_path / "diario.csv.gz"
+    with pytest.raises(ValueError, match="precipitación sin dato"):
+        actualizacion.armar_clima_era5(meses, MALLA, MASCARA, destino)
+    assert not destino.exists()
+
+
+def test_emision_repetida_conserva_el_mapa_y_el_registro(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from incendios.pasos import semana
+    from incendios.rutas import Rutas
+    rutas = Rutas.en(tmp_path)
+    rutas.semanal.mkdir(parents=True)
+    registro = rutas.semanal / "registro.jsonl"
+    texto = '{"semana":"2026-12-07","modo":"operativo","cuando":"2026-12-07T08:00"}\n'
+    registro.write_text(texto, encoding="utf8")
+    monkeypatch.setattr(semana, "motivo_para_reentrenar", lambda c: None)
+    monkeypatch.setattr(semana, "predecir_semana", lambda *a: pytest.fail("emisión repetida"))
+    args = SimpleNamespace(no_reentrenar=False, sin_visor=True)
+    ctx = SimpleNamespace(rutas=rutas)
+    lunes = date(2026,12,7)
+    semana.emitir_y_actualizar(ctx, lunes, lunes, {}, args)
+    assert registro.read_text(encoding="utf8") == texto

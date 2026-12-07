@@ -128,13 +128,13 @@ entrenaron (`models/metadatos/versiones.json`): si `predecir` avisa o falla, ree
 
 ### Recuperación de archivos grandes
 
-Para generar mapas de la versión descargada se necesitan los datos originales, las descargas y los modelos de despliegue. En un clon creado con `GIT_LFS_SKIP_SMUDGE=1`, se pueden recuperar solo esos objetos con `git lfs pull --include="data/raw/**,data/external/**,models/despliegue/**"`. La caché espacial se reconstruye desde las teselas y se valida por contenido. La reproducción de la emisión del 23 de noviembre usa además su carpeta de versiones y el mapa archivado en informes semanales. Para volver a preparar o entrenar sin descargar resultados regenerables, use `python -m incendios entrenar --ablacion --rehacer` con los insumos disponibles. Las matrices de entrenamiento y puntuación se reconstruyen localmente. Una eliminación del árbol actual conserva las versiones almacenadas en el historial remoto.
+Para generar mapas de la versión descargada se necesitan los datos originales, las descargas y los modelos de despliegue. En un clon creado con `GIT_LFS_SKIP_SMUDGE=1`, se pueden recuperar solo esos objetos con `git lfs pull --include="data/raw/**,data/external/**,versiones/emision_2026-11-23/data/*/landcover/**,models/despliegue/**"`. La caché espacial se reconstruye desde las teselas y se valida por contenido. La reproducción de la emisión del 23 de noviembre usa además su carpeta de versiones y el mapa archivado en informes semanales. Para volver a preparar o entrenar sin descargar resultados regenerables, use `python -m incendios entrenar --ablacion --rehacer` con los insumos disponibles. Las matrices de entrenamiento y puntuación se reconstruyen localmente. Una eliminación del árbol actual conserva las versiones almacenadas en el historial remoto.
 
 ### Predecir
 
 ```
 python -m incendios predecir --fecha 2027-09-15                    # estacional
-python -m incendios predecir --fecha 2026-11-30 --modo operativo   # necesita datos hasta la víspera
+python -m incendios predecir --fecha 2026-11-30 --modo operativo   # usa focos anteriores al lunes y clima hasta el corte de publicación
 python -m incendios predecir --anio 2027                           # calendario de las 52 semanas
 ```
 
@@ -167,12 +167,12 @@ celda pasa del 5 %: "Muy alto" significa unas 20 veces más riesgo que la media,
 | `data/raw/geo/` | límites del departamento, provincias y municipios | `data/geo/` |
 | `data/raw/detecciones_anuales_bolivia/` | focos VIIRS S-NPP 2012–2025 (`viirs-snpp_AAAA_Bolivia.csv`) | `descargas/` |
 | `data/raw/terrain/` | teselas de relieve Copernicus DEM | `data/terrain/` |
-| `data/raw/landcover/` | teselas de cobertura ESA WorldCover | `data/landcover/` |
+| `versiones/emision_2026-11-23/data/{raw,external}/landcover/` | referencia histórica de 2021, compartida con la reproducción de la emisión y el ensayo de sensibilidad | ESA WorldCover |
 | `data/raw/weather/` | clima NASA POWER por provincia | `data/weather/` |
 | `data/raw/historicos_cochabamba/` | focos del departamento (solo para la auditoría) | `data/fires/` |
 
 **`data/external/`** recibe todo lo que se baja: focos nuevos (`focos/`), teselas que faltaban
-(`terrain/`, `landcover/`), clima ERA5-Land y POWER en malla nativa (`weather/`) y capas de Earth
+(`terrain/`), clima ERA5-Land y POWER en malla nativa (`weather/`) y capas de Earth
 Engine y caminos (`capas/`). Los focos y las teselas se leen de `raw` y `external` juntos; si un
 archivo está en las dos, cuenta el de `external`.
 
@@ -243,8 +243,8 @@ python -m incendios semana
    cuando la semana ya pasó, los focos que hubo.
 
 Opciones: `--sin-descargar` (solo predecir), `--fecha AAAA-MM-DD` (otra semana), `--no-reentrenar`
-(solo avisar), `--registro` (copia todo a `reports/semanal/registro.txt`). Cada corrida agrega una línea
-a `reports/semanal/registro.jsonl`.
+(solo avisar), `--registro` (copia todo a `reports/semanal/registro.txt`). La primera emisión de cada semana agrega una línea
+a `reports/semanal/registro.jsonl`. Al repetir la actualización se conserva esa emisión. La tabla `reports/tablas/seguimiento_mapas_archivados.csv` contrasta los mapas guardados con las detecciones de semanas ya cerradas y distingue las reconstrucciones.
 
 Para que corra solo cada lunes a las 07:40: `python -m incendios programar`. En Windows crea la tarea
 en el Programador de tareas (la PC tiene que estar encendida a esa hora); en Linux o Mac muestra la
@@ -276,7 +276,7 @@ guardar claves en archivos.
 - El modelo actual usa clima ERA5-Land, con celdas de unos 11 km: sirve para saber **cuándo**, no
   **dónde**, y sigue siendo mucho más grueso que la celda de 500 m. Sin ese archivo, el proyecto vuelve a
   NASA POWER (celdas de unos 55 km).
-- La cobertura de suelo de WorldCover es de 2021 (el uso del suelo año por año viene de MapBiomas). El
+- El visor y el análisis descriptivo de vegetación usan cobertura anual de MapBiomas Bolivia. WorldCover 2021 se conserva como referencia del ensayo histórico de sensibilidad. El
   relieve cubre todo el departamento desde que se bajaron las teselas que faltaban.
 - El fuego en la región depende sobre todo de la actividad humana: en la importancia por permutación el
   clima aporta poco frente al historial de fuego, la época del año y el fuego reciente.

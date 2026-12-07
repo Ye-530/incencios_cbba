@@ -108,8 +108,10 @@ def falta_paquete(modulo, paquete):
 
 # ---------------------------------------------------------------------- relieve, cobertura y POWER
 def descargar_teselas(rutas, malla, mascara):
-    trabajos = [(descargas.teselas_dem(mascara, malla), rutas.relieve, descargas.url_dem, "relieve"),
-                (descargas.teselas_worldcover(mascara, malla), rutas.cobertura, descargas.url_worldcover, "cobertura")]
+    trabajos = [(descargas.teselas_dem(mascara, malla), rutas.relieve, descargas.url_dem, "relieve")]
+    if rutas.cobertura[1] == rutas.cobertura_bajada:
+        trabajos.append((descargas.teselas_worldcover(mascara, malla), rutas.cobertura,
+                         descargas.url_worldcover, "referencia histórica WorldCover"))
     for nombres, (original, carpeta), url_de, etiqueta in trabajos:
         carpeta.mkdir(parents=True, exist_ok=True)
         pendientes = [n for n in descargas.faltantes(nombres, carpeta) if n in descargas.faltantes(nombres, original)]
@@ -181,9 +183,8 @@ def bajar_mes_era5(cred, anio, mes, hasta, recuadro, carpeta):
         pedido = era5.solicitud(anio, mes, recuadro, hasta=corte)
         try:
             pedir(pedido, destino)
-            for mitad in actualizacion.archivos_del_mes(carpeta, anio, mes):
-                if mitad != destino:
-                    mitad.unlink()                      # el mes entero reemplaza a las mitades viejas
+            for letra in ("a", "b"):
+                destino.with_name(f"{destino.stem}_{letra}.nc").unlink(missing_ok=True)
             return f"{anio}-{mes:02d}" + (f" (hasta el {corte.day})" if corte else "")
         except Exception as error:  # noqa: BLE001 - el CDS levanta excepciones de varios tipos
             if _demasiado_grande(error):

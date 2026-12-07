@@ -50,7 +50,7 @@ def test_baja_los_meses_y_arma_el_clima_era5(tmp_path, monkeypatch, cred):
                                  desde=date(2026, 8, 1))
     assert ok
     tabla = pd.read_csv(Rutas.en(tmp_path).clima_era5)
-    assert tabla["fecha"].min() == "2026-08-01" and tabla["fecha"].max() == "2026-11-12"
+    assert tabla["fecha"].min() == "2026-08-01" and tabla["fecha"].max() == "2026-11-13"
     assert sorted((p["year"], p["month"]) for p in cliente.pedidos) == [
         ("2026", "08"), ("2026", "09"), ("2026", "10"), ("2026", "11")]
     # segunda vez: solo los últimos tres meses (ERA5T se corrige)
@@ -68,7 +68,7 @@ def test_un_mes_que_el_cds_no_acepta_entero_se_pide_en_dos_mitades(tmp_path, mon
     assert [p.name for p in sorted(carpeta.glob("era5land_2026_09*.nc"))] == [
         "era5land_2026_09_a.nc", "era5land_2026_09_b.nc"]
     tabla = pd.read_csv(Rutas.en(tmp_path).clima_era5)
-    assert pd.date_range("2026-08-01", "2026-11-12").strftime("%Y-%m-%d").isin(tabla["fecha"]).all()
+    assert pd.date_range("2026-08-01", "2026-11-13").strftime("%Y-%m-%d").isin(tabla["fecha"]).all()
 
 
 def test_si_los_ultimos_dias_no_estan_publicados_pide_menos(tmp_path, monkeypatch, cred):

@@ -195,3 +195,31 @@ def test_ablacion_interrumpida_indica_comando_de_recuperacion(ctx_sintetico):
             tabla_ablacion(ctx_sintetico, None, None)
     finally:
         marca.unlink()
+
+
+def test_seguimiento_usa_raster_guardado_y_excluye_semanas_abiertas(tmp_path):
+    import json
+    from types import SimpleNamespace
+    from PIL import Image
+    from incendios.rutas import Rutas
+    from incendios.tiempo import semana_de_fecha
+
+    rutas = Rutas.en(tmp_path)
+    for fecha in ("2026-11-30", "2026-12-07"):
+        carpeta = rutas.semanal / fecha
+        carpeta.mkdir(parents=True)
+        base = carpeta / f"riesgo_operativo_{fecha}"
+        prob = np.zeros((1, 20), dtype=np.float32)
+        prob[0, 4] = .8
+        Image.fromarray(prob).save(str(base) + "_probabilidad.tif")
+        base.with_suffix(".json").write_text('{"modo":"operativo"}', encoding="utf8")
+    registro = {"semana":"2026-11-30", "modo":"operativo", "cuando":"2026-11-30T09:00"}
+    (rutas.semanal / "registro.jsonl").write_text(json.dumps(registro), encoding="utf8")
+    ctx = SimpleNamespace(rutas=rutas, notas={"ultima_fecha_focos":"2026-12-07"},
+                          n_semanas=semana_de_fecha("2026-12-07")+1, semana_valida=lambda s: True,
+                          malla=SimpleNamespace(forma=(1,20)), idx=np.arange(20),
+                          constructor=SimpleNamespace(etiquetas=lambda s: np.arange(20)==4))
+    tabla = evaluacion.seguimiento_archivado(ctx)
+    assert tabla.semana.tolist() == ["2026-11-30"]
+    assert tabla.iloc[0].captura_5 == 1
+    assert tabla.iloc[0].emitido == registro["cuando"]

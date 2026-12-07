@@ -63,7 +63,7 @@ def test_la_solicitud_mensual_pide_cinco_horas_y_siete_variables():
 
 def test_meses_entre_dos_fechas_y_ultimo_dia_publicado():
     assert era5.meses(date(2019, 11, 15), date(2020, 2, 3)) == [(2019, 11), (2019, 12), (2020, 1), (2020, 2)]
-    assert era5.ultimo_dia_publicado(date(2026, 11, 18)) == date(2026, 11, 12)
+    assert era5.ultimo_dia_publicado(date(2026, 11, 18)) == date(2026, 11, 13)
 
 
 def test_lee_netcdf_nuevo_con_tiempo_en_segundos(tmp_path):

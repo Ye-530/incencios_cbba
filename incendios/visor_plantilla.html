@@ -666,9 +666,9 @@ const D = /*__DATOS__*/;
     const e = semanaActual(), total = e.cls.reduce((a, b) => a + b, 0), futuro = !e.obs;
     $("t-semana").textContent = "Semana " + e.sem + " · " + fechaLarga(e);
     $("t-modo").textContent = "Modo " + estado.modo + (estado.modo === "operativo" && (D.anios_seguimiento || []).includes(e.anio)
-      ? " · reconstrucción histórica" : futuro ? " · calendario" : " · evaluación histórica");
+      ? (futuro ? " · seguimiento semanal" : " · reconstrucción histórica") : futuro ? " · calendario" : " · evaluación histórica");
     if (futuro && estado.modo === "estacional") $("t-modo").textContent = "Pronóstico estacional";
-    $("t-modo").textContent += futuro ? " · sin observaciones" :
+    $("t-modo").textContent += futuro ? " · sin observación semanal completa" :
       (e.obs.length ? " · con observaciones VIIRS" : " · 0 detecciones observadas");
     actualizarSimbolos();
     $("resumen-fecha").textContent = fechaLarga(e) + " · " + estado.modo;

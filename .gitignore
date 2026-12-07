@@ -34,3 +34,5 @@ salidas/
 
 # Reconstrucciones de control del cuaderno; las emisiones se archivan en reports/semanal/.
 /reports/mapas/historico/
+
+/reports/semanal/.emision-*/

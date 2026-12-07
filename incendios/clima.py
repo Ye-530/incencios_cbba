@@ -271,8 +271,9 @@ class ClimaSemanal:
         dias = pd.date_range(fecha0, fecha1)
         valores = np.full((len(tabla), len(dias), len(VARS_CLIMA)), np.nan, dtype=np.float32)
         normal = np.empty((len(tabla), 366, len(VARS_NORMALES)), dtype=np.float32)
+        por_serie = series.groupby("serie", sort=False)
         for fila in tabla.itertuples():
-            d = series[series["serie"] == fila.serie].set_index("fecha")[COLUMNAS_METEO]
+            d = por_serie.get_group(fila.serie).set_index("fecha")[COLUMNAS_METEO]
             v = variables_diarias(d, fila.lat_c)
             valores[fila.serie] = v.reindex(dias).to_numpy(dtype=np.float32)
             referencia = v

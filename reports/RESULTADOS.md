@@ -51,7 +51,7 @@ La evaluación de focos nuevos conserva el orden de prioridad de la malla comple
 
 ![Detecciones por mil celdas-semana según vegetación y presencia de vías](figuras/vegetacion_y_vias_validacion.png)
 
-El cruce usa WorldCover 2021 y una red vial descargada después de la validación. Describe el entorno y la frecuencia observada. Las probabilidades de los mapas se calculan sin estas dos capas. [Consultar conteos y denominadores](tablas/vegetacion_y_vias_validacion.csv).
+El cruce usa la vegetación natural de MapBiomas del año de cada semana y una red vial descargada después de la validación. Describe el entorno y la frecuencia observada. Las probabilidades de los mapas se calculan sin estas dos capas. [Consultar conteos y denominadores](tablas/vegetacion_y_vias_validacion.csv).
 
 ### Clases de riesgo, modo operativo (prueba)
 

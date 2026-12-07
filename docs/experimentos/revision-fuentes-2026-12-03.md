@@ -8,7 +8,7 @@ En el mosaico óptico se distinguen calles, construcciones y parcelas abiertas. 
 
 ### Cobertura y red vial en las tres prioridades
 
-La capa WorldCover 2021 registra un 8,5 %, 12,4 % y 28,2 % de vegetación en las celdas 179183, 179738 y 179737, respectivamente. La superficie construida ocupa un 90,2 %, 87,0 % y 70,8 %. Una vía cartografiada en OpenStreetMap cruza cada celda según la descarga del 24 de noviembre de 2026. La coincidencia espacial describe un entorno mixto y deja abierto el origen de cada detección. Estas cifras documentan la revisión histórica con WorldCover. El [visor](../../reports/visor_riesgo.html) ahora consulta MapBiomas para la cobertura natural y la clase urbana del año que identifica en el mapa. La vegetación natural suma bosque y vegetación natural no boscosa.
+Con MapBiomas Bolivia 2025, la vegetación natural ocupa el 0,0 %, 0,7 % y 2,6 % de las celdas 179183, 179738 y 179737. La clase urbana ocupa el 99,8 %, 93,0 % y 81,0 %, respectivamente. Una vía cartografiada en OpenStreetMap cruza cada celda según la descarga del 24 de noviembre de 2026. Son referencias espaciales posteriores a parte de las detecciones. Para determinar el origen de una anomalía térmica se necesita evidencia de esa fecha. El [visor](../../reports/visor_riesgo.html) muestra el año de cobertura utilizado en cada ficha.
 
 ## Contraste de la clasificación FIRMS en la celda 186437
 

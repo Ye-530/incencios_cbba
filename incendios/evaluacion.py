@@ -34,6 +34,42 @@ def cargar_predicciones(carpeta):
     return {**matrices, "pred": puntajes}
 
 
+def seguimiento_archivado(ctx):
+    """Contrasta el GeoTIFF guardado con detecciones posteriores al cierre de la semana."""
+    from PIL import Image
+    from .actualizacion import semana_completa
+    from .tiempo import semana_de_fecha
+
+    registro = ctx.rutas.semanal / "registro.jsonl"
+    emisiones = {}
+    if registro.exists():
+        for linea in registro.read_text(encoding="utf8").splitlines():
+            entrada = json.loads(linea)
+            emisiones[entrada["semana"], entrada["modo"]] = entrada["cuando"]
+    filas = []
+    for carpeta, origen in ((ctx.rutas.semanal, "Archivo semanal"), (ctx.rutas.mapas / "actual", "Reconstrucción")):
+        for ruta in sorted(carpeta.glob("*/*_probabilidad.tif")):
+            semana = semana_de_fecha(ruta.parent.name)
+            if not semana_completa(ctx, semana) or not ctx.semana_valida(semana):
+                continue
+            resumen = json.loads(ruta.with_name(ruta.name.replace("_probabilidad.tif", ".json")).read_text(encoding="utf8"))
+            with Image.open(ruta) as imagen:
+                raster = np.asarray(imagen)
+            if raster.shape != ctx.malla.forma:
+                raise ValueError(f"GeoTIFF de otra malla: {ruta.name}")
+            prob = raster.ravel()[ctx.idx]
+            if not np.isfinite(prob).all() or np.any((prob < 0) | (prob > 1)):
+                raise ValueError(f"Probabilidades inválidas en {ruta.name}")
+            y = ctx.constructor.etiquetas(semana)
+            positivas = int(y.sum())
+            aciertos = metricas.positivos_esperados_en_top(y, prob, .05 * len(y))
+            emitido = emisiones.get((ruta.parent.name, resumen["modo"])) if carpeta == ctx.rutas.semanal else None
+            filas.append({"semana": ruta.parent.name, "origen": origen, "emitido": emitido, "modo": resumen["modo"],
+                          "esperadas": float(prob.sum(dtype=np.float64)), "observadas": positivas,
+                          "captura_5": float(aciertos / positivas) if positivas else np.nan})
+    return pd.DataFrame(filas, columns=["semana", "origen", "emitido", "modo", "esperadas", "observadas", "captura_5"])
+
+
 def filtrar(p, celdas=None, semanas=None):
     """Subconjunto de celdas (máscara) y/o de semanas (máscara)."""
     celdas = slice(None) if celdas is None else np.asarray(celdas)

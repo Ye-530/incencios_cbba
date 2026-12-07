@@ -169,7 +169,7 @@ def contexto_territorial(informes):
         return []
     return ["## Vegetación y vías en las celdas de validación", "",
             f"![Detecciones por mil celdas-semana según vegetación y presencia de vías]({figura})", "",
-            "El cruce usa WorldCover 2021 y una red vial descargada después de la validación. "
+            "El cruce usa la vegetación natural de MapBiomas del año de cada semana y una red vial descargada después de la validación. "
             "Describe el entorno y la frecuencia observada. Las probabilidades de los mapas se calculan "
             f"sin estas dos capas. [Consultar conteos y denominadores]({tabla}).", ""]
 

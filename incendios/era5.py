@@ -27,7 +27,7 @@ VARIABLES = ("2m_temperature", "2m_dewpoint_temperature", "10m_u_component_of_wi
              "total_precipitation")
 HORAS_UTC = ("00:00", "10:00", "13:00", "16:00", "19:00")
 HUSO_HORAS = -4             # Bolivia, sin horario de verano
-LATENCIA_DIAS = 6           # ERA5-Land se publica con unos 5 días de retraso
+LATENCIA_DIAS = 5           # primer corte horario a solicitar; el CDS puede publicarlo más tarde
 PASO = 0.1
 MIN_MUESTRAS = 3            # muestras de temperatura que necesita un día para entrar en la tabla
 _NOMBRES_TIEMPO = ("valid_time", "time")

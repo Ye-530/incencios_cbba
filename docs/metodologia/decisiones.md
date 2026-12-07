@@ -225,8 +225,7 @@ se aceptó si ganaba en dos períodos de validación (2020–2021 y 2022–2023)
 
 ## Pendientes menores
 
-- El modelo no usa todavía las coberturas de MapBiomas para recalcular la distancia a cultivos ni a
-  zonas urbanas (esas siguen saliendo de WorldCover 2021).
+- La distancia a cultivos y a zonas urbanas del ensayo histórico se calculó con WorldCover 2021. Ambas variables están excluidas del modelo desplegado. El visor y el cruce descriptivo utilizan MapBiomas anual.
 - La búsqueda de variantes del modelo (`modelar --busqueda`) no se repitió con los datos mejorados;
   `models/metadatos/seleccion.json` conserva la variante `clima_compacto` elegida con NASA POWER. Con el ruido
   medido (decisión 33), sus diferencias habría que confirmarlas en dos períodos.

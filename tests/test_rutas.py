@@ -65,3 +65,12 @@ def test_reconoce_los_punteros_de_git_lfs_y_pide_descargarlos(tmp_path):
     with pytest.raises(PunteroLFS, match="git lfs pull") as error:
         exigir_contenido(real, puntero)
     assert "muestra_X.npy" in str(error.value) and isinstance(error.value, FileNotFoundError)
+
+
+def test_usa_teselas_archivadas_sin_repetir_descargas(tmp_path):
+    rutas = Rutas.en(tmp_path)
+    archivo = Rutas.en(tmp_path / "versiones" / "emision_2026-11-23")
+    for carpeta in archivo.cobertura:
+        carpeta.mkdir(parents=True)
+    assert rutas.cobertura == archivo.cobertura
+    assert rutas.cobertura_bajada != archivo.cobertura_bajada

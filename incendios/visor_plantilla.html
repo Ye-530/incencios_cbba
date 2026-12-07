@@ -141,9 +141,6 @@ select, input[type="date"] {
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
 
-.hoja header { border-left: 6px solid var(--accent); padding-left: 1.1rem; }
-.hoja header h1 { font-size:clamp(1.7rem,4vw,3rem); letter-spacing:-.035em; line-height:1.08; }
-.hoja header p { max-width:68ch; }
 .ficha { border-top:4px solid var(--accent); }
 .ficha h3 { margin:.6rem 0; font-size:1rem; }
 .ficha p,.comparacion p {font-size:.86rem;line-height:1.5;color:var(--ink-2)}
@@ -156,15 +153,67 @@ select, input[type="date"] {
 .comparacion td {width:28%}
 .comparacion progress {display:block;width:100%;height:.45rem;accent-color:var(--accent)}
 @media(max-width:500px){.comparacion th,.comparacion td{font-size:.8rem;padding:.4rem .2rem}}
+
+body { padding:0 0 2rem; }
+.hoja { display:block; max-width:none; }
+.portada { position:relative; isolation:isolate; overflow:hidden; color:#fff; background:#123c39;
+ padding:1.5rem max(5vw,calc((100vw - 1320px)/2)) 0; }
+.portada #silueta {position:absolute;z-index:-1;right:3vw;top:-20%;width:44%;height:150%;color:#73a89a;opacity:.57}
+.portada .marca {display:flex;align-items:center;gap:.65rem;font-size:.95rem;color:#d3eee2}
+.brujula {font-size:1.8rem;line-height:1}
+.portada h1 {font:normal clamp(3.2rem,6.4vw,6.3rem)/1.04 Georgia,serif;letter-spacing:-.05em;margin:.3rem 0}
+.portada p {color:#d5ece3;max-width:47ch;margin:0 0 1.2rem}
+.portada nav {display:flex;gap:1.8rem;position:relative}
+.portada nav a {color:#d4e6df;text-decoration:none;padding:.65rem 0;border-bottom:4px solid transparent;font-weight:600}
+.portada nav a[aria-current] {color:#fff;border-color:#f7be70}
+.portada :focus-visible {outline-color:#ffe9a5}
+main,.pie {width:min(90%,1320px);margin:1.25rem auto}
+.selector {border-block:1px solid var(--line);margin-bottom:1rem;background:var(--panel)}
+.selector summary {padding:.65rem 1rem;cursor:pointer;font-weight:650}
+.editar {float:right;color:var(--accent);font-size:.83rem}
+.controles {border:0;border-top:1px solid var(--line);border-radius:0}
+.escena {grid-template-columns:minmax(0,1fr) minmax(320px,32%);gap:1.4rem}
+.escena .caja {border:0;border-radius:0;padding:1rem}
+.mapa {border-radius:0;border-top:3px solid #316a60}
+.panel {display:flex;flex-direction:column;gap:0;background:var(--panel)}
+.panel>.caja+.caja {border-top:1px solid var(--line)}
+.panel .top {grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row;gap:0}
+.panel .top button {border-radius:0;padding:.35rem .25rem;border-bottom:1px solid var(--line)}
+.panel .top .lugar small {display:inline-block;margin-left:.55rem;font-size:.69rem}
+.caja h2,.pliego h2 {font:normal 1.45rem/1.2 Georgia,serif}
+.cifras {gap:.65rem}.cifra b {font-size:1.55rem}
+.pliego {padding:clamp(1rem,3vw,2.5rem);background:var(--panel);border:0;border-radius:0}
+.pliego h2 {font-size:clamp(1.8rem,3vw,2.8rem);margin:0 0 .65rem;letter-spacing:-.03em}
+.pliego figure {margin:1.5rem 0 0}
+.pliego figcaption {font-weight:650}
+#serie-grafico {width:100%;max-height:350px;display:block}
+#serie-grafico text {fill:var(--ink-2);font:14px var(--f-body)}
+#serie-grafico .guia {stroke:var(--line)}
+.estimada {stroke:var(--accent);fill:var(--accent);stroke-width:2}
+.observada {stroke:#b6652c;fill:#b6652c;stroke-width:2;stroke-dasharray:5 3}
+.claves {display:flex;gap:1rem;margin-top:.5rem}
+.claves span:before {content:"";display:inline-block;width:1.5rem;margin-right:.35rem;vertical-align:middle;border-top:3px solid var(--accent)}
+.claves span+span:before {border-top:3px dashed #b6652c}
+.lista-serie {max-height:42vh;overflow:auto}
+.lista-serie table {width:100%;border-collapse:collapse}
+.lista-serie :is(td,th) {padding:.45rem;text-align:left;border-bottom:1px solid var(--line)}
+summary {cursor:pointer}.pie {font-size:.8rem}
+@media(max-width:860px){.escena{display:flex;flex-direction:column}.columna{display:block;width:100%}.escena>.panel{width:100%}.portada{padding:.9rem 4vw 0}.portada nav{gap:1.15rem}.portada p{max-width:65%}main,.pie{width:94%}.panel .top .lugar small{font-size:.75rem}}
+@media(max-width:510px){.portada .marca{font-size:.8rem}.portada nav{justify-content:space-between;gap:.3rem}.portada p{font-size:.82rem}.selector summary span{display:block}.editar{float:none}.selector summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem}.caja h2{font-size:1.25rem}.portada #silueta{right:-10%;opacity:.3}}
 </style>
 
 <div class="hoja">
-  <header>
-    <h1>Vigilancia semanal de Cochabamba</h1>
-    <p>El mapa estima la probabilidad de detectar al menos un foco de calor en cada celda de unos 500 m.
-       Mueva la semana, acerque el mapa y pase el cursor por una celda para ver su clase y coordenadas.</p>
+  <header class="portada"><svg id="silueta" aria-hidden="true" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="marca"><span class="brujula" aria-hidden="true">✥</span><span>Atlas de vigilancia térmica</span></div>
+    <h1>Cochabamba</h1>
+    <p>Probabilidad semanal de detección de fuego en celdas de aproximadamente 500 m.</p>
+    <nav aria-label="Secciones del atlas">
+      <a href="#mapa-semanal">Mapa semanal</a><a href="#evolucion">Evolución</a>
+      <a href="#evaluacion">Evaluación</a><a href="#metodo">Método</a>
+    </nav>
   </header>
-
+  <main>
+  <details id="selector" class="selector"><summary><span id="resumen-fecha">Seleccionar semana</span><span class="editar">Cambiar período y capas</span></summary>
   <section class="controles" aria-label="Qué mapa ver">
     <div class="campo">
       <span id="rot-modo">Modo</span>
@@ -194,7 +243,8 @@ select, input[type="date"] {
     </div>
   </section>
 
-  <section class="escena">
+  </details>
+  <section id="mapa-semanal" class="escena" aria-label="Mapa semanal">
    <div class="columna">
     <div class="mapa" id="marco">
       <canvas id="mapa" role="img" aria-label="Mapa de riesgo de incendio del departamento de Cochabamba"></canvas>
@@ -207,10 +257,10 @@ select, input[type="date"] {
       <div class="escala" id="escala"><span></span><i></i></div>
       <div class="lectura" id="lectura" aria-live="polite"></div>
     </div>
-    <div class="caja">
-      <h2>Las 10 celdas de mayor riesgo</h2>
-      <ol class="top" id="top"></ol>
-    </div>
+      <div class="caja">
+        <h2>Clases de riesgo</h2>
+        <ul class="leyenda" id="leyenda"></ul>
+      </div>
    </div>
 
     <aside class="panel">
@@ -220,20 +270,31 @@ select, input[type="date"] {
         <div class="aviso" id="aviso" hidden></div>
         <a id="mapa-archivado" hidden>Ver el mapa archivado de esta semana (PNG)</a>
       </div>
+    <div class="caja">
+      <h2>Las 10 celdas de mayor riesgo</h2>
+      <ol class="top" id="top"></ol>
+    </div>
       <section class="caja ficha">
         <h2>Terreno de la prioridad</h2>
         <div id="ficha" aria-live="polite"></div>
         <p>WorldCover 2021. La vegetación incluye cultivos y humedales. La distancia se mide entre celdas en la malla de OpenStreetMap<span id="fecha-vias"></span>.</p>
         <p>Estas capas describen el lugar. El modelo desplegado excluye ambas y el origen del calor requiere verificación.</p>
       </section>
-      <div class="caja">
-        <h2>Clases de riesgo</h2>
-        <ul class="leyenda" id="leyenda"></ul>
-      </div>
     </aside>
   </section>
 
-  <section class="caja comparacion">
+  <section id="evolucion" class="pliego" hidden>
+    <h2>Evolución semanal</h2>
+    <p id="serie-contexto"></p>
+    <figure><figcaption>Celdas con detección por semana</figcaption>
+      <div class="claves"><span>Estimadas</span><span>Observadas</span></div>
+      <svg id="serie-grafico" viewBox="0 0 800 260" role="img" aria-label="Evolución anual de detecciones estimadas y observadas"></svg>
+    </figure>
+    <p>Los segmentos interrumpidos indican semanas sin dato. Seleccione una fecha de la tabla para abrir su mapa.</p>
+    <details><summary>Consultar valores semanales</summary><div class="lista-serie"><table>
+      <thead><tr><th>Semana</th><th>Estimadas</th><th>Observadas</th></tr></thead><tbody id="serie-valores"></tbody></table></div></details>
+  </section>
+  <section id="evaluacion" class="pliego caja comparacion" hidden>
     <h2>¿Cuánto se localizó al vigilar el 5 % de la malla?</h2>
     <p id="periodo-prueba"></p>
     <table><thead><tr><th scope="col">Modelo</th><th scope="col">Todas las detecciones</th><th scope="col">Focos nuevos</th></tr></thead>
@@ -244,7 +305,7 @@ select, input[type="date"] {
       <tbody id="cobertura"></tbody></table>
     </details>
   </section>
-  <section class="notas">
+  <section id="metodo" class="pliego notas" hidden>
     <div class="caja">
       <h2>Cómo aprende el modelo</h2>
       <p>El modelo aprende de ejemplos históricos mediante clasificación supervisada. Combina árboles de decisión para estimar la probabilidad de que VIIRS detecte fuego en cada celda durante la semana.</p>
@@ -262,6 +323,7 @@ select, input[type="date"] {
       </ul>
     </div>
   </section>
+  </main>
   <p class="pie" id="pie"></p>
 </div>
 
@@ -403,6 +465,7 @@ const D = /*__DATOS__*/;
   function ajustarTamano() {
     const marco = $("marco"), dpr = window.devicePixelRatio || 1;
     const proporcion = NF / (NC * COS);
+    if (!marco.clientWidth) return;
     const previo = ancho ? { cx: (ancho / 2 - estado.tx) / ex(), cy: (alto / 2 - estado.ty) / ey(), rel: estado.escala * NC / ancho } : null;
     ancho = marco.clientWidth;
     alto = Math.round(Math.min(ancho * proporcion, Math.max(420, window.innerHeight * 0.78)));
@@ -488,6 +551,8 @@ const D = /*__DATOS__*/;
     $("t-semana").textContent = "Semana " + e.sem + " · " + fechaLarga(e);
     $("t-modo").textContent = "Modo " + estado.modo + (estado.modo === "operativo" && (D.anios_seguimiento || []).includes(e.anio)
       ? " · reconstrucción histórica" : futuro ? " · calendario" : " · evaluación histórica");
+    $("resumen-fecha").textContent = fechaLarga(e) + " · " + estado.modo;
+    if (!$("evolucion").hidden) pintarSerie();
     $("rot-semana").textContent = "Semana " + e.sem + " de " + e.anio;
     const cifras = $("cifras"); cifras.textContent = "";
     const cifra = (valor, texto) => {
@@ -520,7 +585,7 @@ const D = /*__DATOS__*/;
       const lugar = document.createElement("span"); lugar.className = "lugar"; lugar.textContent = nombre(D.municipios[t[3]]);
       const coord = document.createElement("small"); coord.className = "mono"; coord.textContent = t[0].toFixed(4) + ", " + t[1].toFixed(4);
       lugar.append(coord);
-      const p = document.createElement("span"); p.className = "p"; p.textContent = pct(t[2], t[2] < 0.1 ? 1 : 0);
+      const p = document.createElement("span"); p.className = "p"; p.textContent = pct(t[2], 2);
       b.append(n, lugar, p);
       b.addEventListener("click", () => {
         const fila = Math.floor((M.norte - t[0]) / M.celda), col = Math.floor((t[1] - M.oeste) / M.celda);
@@ -638,6 +703,60 @@ const D = /*__DATOS__*/;
     $("reproducir").textContent = "Reproducir"; $("reproducir").setAttribute("aria-pressed", "false");
   }
 
+  function pintarSerie() {
+    const semanas = D.series[serieActual()], svg = $("serie-grafico");
+    if (!semanas) return;
+    const cuerpo = $("serie-valores");
+    svg.replaceChildren(); cuerpo.replaceChildren();
+    const crear = (tag, attrs, texto) => {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      Object.entries(attrs).forEach(([k,v]) => el.setAttribute(k,v));
+      if (texto !== undefined) el.textContent = texto;
+      svg.append(el);
+    };
+    const observadas = e => Array.isArray(e.obs) ? e.obs.length : null;
+    const max = Math.max(1,...semanas.map(e => Math.max(e.esp,observadas(e) || 0)));
+    const ancho = 730, alto = 194, x = n => 54 + (n-1)*ancho/52, y = n => 218 - alto*n/max;
+    for (const proporcion of [0,.5,1]) {
+      const v = max*proporcion;
+      crear("line",{x1:54,x2:784,y1:y(v),y2:y(v),class:"guia"});
+      crear("text",{x:44,y:y(v)+4,"text-anchor":"end"},num(v, v<10?1:0));
+    }
+    for (const sem of [1,13,26,39,52]) crear("text",{x:x(sem),y:246,"text-anchor":"middle"},"S"+sem);
+    for (const [clase,valor] of [["estimada", e=>e.esp],["observada",observadas]]) {
+      let anterior = null;
+      for (const e of semanas) {
+        const v = valor(e);
+        if (Number.isFinite(v)) {
+          if (anterior && e.sem === anterior.sem+1) crear("line",{x1:x(anterior.sem),y1:y(valor(anterior)),x2:x(e.sem),y2:y(v),class:clase});
+          crear("circle",{cx:x(e.sem),cy:y(v),r:2.4,class:clase});
+          anterior=e;
+        } else anterior=null;
+      }
+    }
+    $("serie-contexto").textContent = "Modo " + estado.modo + " · " + estado.anio + " · " + semanas.length + " semanas con mapa.";
+    semanas.forEach((e,i) => {
+      const fila=cuerpo.insertRow(), link=document.createElement("a"); link.href="#mapa-semanal";
+      link.textContent="S"+e.sem+" · "+e.ini; link.onclick=()=>fijarSemana(i);
+      fila.insertCell().append(link); fila.insertCell().textContent=num(e.esp,1);
+      fila.insertCell().textContent=observadas(e) === null ? "Sin dato" : num(observadas(e));
+    });
+  }
+
+  function abrirVista() {
+    const vistas=["mapa-semanal","evolucion","evaluacion","metodo"];
+    const id=vistas.includes(location.hash.slice(1))?location.hash.slice(1):vistas[0];
+    for (const v of vistas) $(v).hidden = v!==id;
+    document.querySelectorAll(".portada nav a").forEach(a=>{
+      if(a.hash==="#"+id) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current");
+    });
+    $("selector").hidden = !["mapa-semanal","evolucion"].includes(id);
+    detener();
+    if (id==="evolucion") pintarSerie();
+    if (id==="mapa-semanal") ajustarTamano();
+    window.scrollTo(0,0);
+  }
+  window.addEventListener("hashchange", abrirVista);
   // ---------- eventos
   $("modo-operativo").addEventListener("click", () => { detener(); fijarModo("operativo"); });
   $("modo-estacional").addEventListener("click", () => { detener(); fijarModo("estacional"); });
@@ -710,6 +829,18 @@ const D = /*__DATOS__*/;
     const sx = new Float64Array(D.municipios.length), sy = new Float64Array(D.municipios.length), n = new Float64Array(D.municipios.length);
     for (let i = 0; i < muni.length; i++) if (muni[i] !== 255) { sx[muni[i]] += i % NC; sy[muni[i]] += Math.floor(i / NC); n[muni[i]]++; }
     centros = D.municipios.map((m, i) => ({ n: nombre(m), x: sx[i] / n[i] + 0.5, y: sy[i] / n[i] + 0.5 })).filter((c) => isFinite(c.x));
+    const silueta = $("silueta");
+    silueta.setAttribute("viewBox", "0 0 "+NC+" "+NF);
+    for (const anillos of D.contorno_municipios) {
+      const path = document.createElementNS("http://www.w3.org/2000/svg","path");
+      const d = anillos.map(anillo => {
+        let linea="";
+        for(let i=0;i<anillo.length;i+=2) linea+=(i ? "L":"M")+anillo[i]+" "+anillo[i+1];
+        return linea+"Z";
+      }).join(" ");
+      path.setAttribute("d", d); path.setAttribute("fill","none");
+      path.setAttribute("stroke","currentColor"); path.setAttribute("stroke-width","1.2"); silueta.append(path);
+    }
     pintarDesempeno();
     $("nota-datos").textContent = "Los focos disponibles llegan hasta el " + D.ultima_fecha_focos.split("-").reverse().join("/") +
       ". El calendario de " + D.anios_futuros[1] + " es provisional hasta cargar los focos de " + D.anios_futuros[0] + "." +
@@ -726,6 +857,7 @@ const D = /*__DATOS__*/;
       const a = anios("operativo");
       fijarModo("operativo", a[a.length - 1]);
     }
+    abrirVista();
   })();
 })();
 </script>

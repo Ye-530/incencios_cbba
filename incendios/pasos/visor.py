@@ -178,6 +178,21 @@ def medidas_territorio(ctx, estaticas, caminos, series):
     return medidas
 
 
+def mapa_cobertura_anual(ruta, malla, anios):
+    """Clase mayoritaria por celda; las mezclas y los datos ausentes conservan códigos propios."""
+    if not ruta.is_file():
+        return {}
+    capa = capas.cargar(ruta, malla)
+    clases = ("bosque", "natural", "pasto", "agricultura", "mosaico", "no_vegetado", "agua")
+    mapas = {}
+    for anio in sorted({max((a for a in capa.anios if a <= y), default=0) for y in anios} - {0}):
+        fracciones = np.stack([capa.anual(clase, anio) for clase in clases])
+        validas = np.isfinite(fracciones).all(axis=0) & (fracciones.sum(axis=0) > 0)
+        codigo = np.where(fracciones.max(axis=0) > .5, fracciones.argmax(axis=0), len(clases))
+        mapas[str(anio)] = png_b64(np.where(validas, codigo, 255).astype(np.uint8))
+    return mapas
+
+
 def contexto_prioridades(series, malla, estaticas, caminos):
     """Consulta las capas en la celda de cada prioridad sin modificar sus probabilidades."""
     coordenadas = {(p[0], p[1]) for semanas in series.values() for semana in semanas for p in semana["top"]}
@@ -282,6 +297,8 @@ def main(argv=None):
     caminos = capas.cargar(ruta_vias, m) if ruta_vias.exists() else None
     datos = {
         **cartografia_local(m, est, ctx.rutas.capas / "osm"),
+        "cobertura_anual": mapa_cobertura_anual(ctx.rutas.capas / "cobertura.npz", m,
+                                             {e["anio"] for semanas in series.values() for e in semanas}),
         "medidas": medidas_territorio(ctx, est, caminos, series),
         "variables_despliegue": {modo: inventario_variables(ctx.constructor.grupos(modo), ajuste)
                                 for modo, ajuste in (("operativo", modelo_op), ("estacional", modelo))},

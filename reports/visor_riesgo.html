@@ -265,7 +265,7 @@ summary {cursor:pointer}.pie {font-size:.8rem}
   <section id="mapa-semanal" class="escena" aria-label="Mapa semanal">
    <div class="columna">
     <div class="mapa" id="marco">
-      <div class="capas-base"><label>Ver mapa de <select id="base-mapa"><option value="cobertura" selected>Cobertura del suelo · MapBiomas</option><option value="riesgo">Riesgo semanal</option><option value="vegetacion">Vegetación natural · MapBiomas</option><option value="altitud">Altitud media</option><option value="pendiente">Pendiente media</option><option value="poblacion">Población relativa</option><option value="distancia">Distancia a una vía</option><option value="dias_secos">Días sin lluvia</option></select></label>
+      <div class="capas-base"><label>Ver mapa de <select id="base-mapa"><option value="cobertura" selected>Tipo de cobertura predominante</option><option value="riesgo">Riesgo semanal</option><option value="vegetacion">Superficie con vegetación natural (%)</option><option value="altitud">Altitud media</option><option value="pendiente">Pendiente media</option><option value="poblacion">Población relativa</option><option value="distancia">Distancia a una vía</option><option value="dias_secos">Días sin lluvia</option></select></label>
         <label><input type="checkbox" id="ver-carreteras" checked> Carreteras principales</label></div>
       <div class="superficie-mapa">
       <canvas id="mapa" role="img" aria-label="Mapa de riesgo de incendio del departamento de Cochabamba"></canvas>
@@ -278,7 +278,7 @@ summary {cursor:pointer}.pie {font-size:.8rem}
       <div class="escala" id="escala"><span></span><i></i></div>
       <div class="lectura" id="lectura" aria-live="polite"></div>
       </div>
-      <div class="clave-mapa"><span id="fuente-cobertura" hidden><a href="https://bolivia.mapbiomas.org/iniciativas-y-productos/cobertura-y-uso-del-suelo/">MapBiomas Bolivia</a> · referencia anual agregada a la malla. El año indica cuándo se observó el terreno. Una semana futura usa la última cobertura disponible. </span><strong id="titulo-clave">Probabilidad semanal de detección por celda</strong>
+      <div class="clave-mapa"><span id="fuente-cobertura" hidden><a href="https://bolivia.mapbiomas.org/iniciativas-y-productos/cobertura-y-uso-del-suelo/">MapBiomas Bolivia</a> · fuente de las dos vistas: tipo de cobertura predominante y porcentaje con vegetación natural. El año indica cuándo se observó el terreno. Una semana futura usa la última cobertura disponible. </span><strong id="titulo-clave">Probabilidad semanal de detección por celda</strong>
         <ul id="rangos-mapa"></ul><ul><li id="simbolo-urbano"><i class="urb"></i>Contorno urbano · <span id="anio-urbano"></span></li>
         <li id="simbolo-via"><i class="via"></i>Carreteras principales · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></li><li id="simbolo-foco"><i class="obs"></i>Detección observada · VIIRS</li></ul></div>
     </div>
@@ -635,7 +635,7 @@ const D = {"territorio":{"262366":{"via_km":0.5316},"261251":{"via_km":0.5316},"
     }
     const k = estado.clases[id], fila = Math.floor(id / NC), col = id % NC;
     poner("Riesgo", CLASES[k] + " (" + rango(k) + ")");
-    if (suelo) poner("MapBiomas "+anioSuelo,clasesSuelo[suelo[id]] || "Sin dato");
+    if (suelo) poner("Cobertura predominante · "+anioSuelo,clasesSuelo[suelo[id]] || "Sin dato");
     if (vegetacion) poner("Vegetación natural "+anioSuelo, vegetacion[id] === 255 ? "Sin dato" : vegetacion[id]+" %");
     if (muni && muni[id] !== 255) poner("Municipio", nombre(D.municipios[muni[id]]) + ", prov. " + nombre(D.provincia_de_municipio[muni[id]]));
     if (contexto?.[id] === 1) poner("Entorno", "urbano según MapBiomas "+anioSuelo);
@@ -818,10 +818,10 @@ const D = {"territorio":{"262366":{"via_km":0.5316},"261251":{"via_km":0.5316},"
     $("anio-urbano").textContent=urbana ? "MapBiomas "+anioSuelo : "sin dato";
     const opcionNatural=$("base-mapa").querySelector('[value="vegetacion"]');
     opcionNatural.disabled=!natural;
-    opcionNatural.textContent="Vegetación natural · "+anioSuelo;
+    opcionNatural.textContent="Superficie con vegetación natural (%) · "+anioSuelo;
     if (!natural && opcionNatural.selected) $("base-mapa").value="riesgo";
     const opcion=$("base-mapa").querySelector('[value="cobertura"]');
-    opcion.disabled=!suelo; opcion.textContent=suelo ? "Cobertura del suelo · "+anioSuelo : "Cobertura anual sin dato";
+    opcion.disabled=!suelo; opcion.textContent=suelo ? "Tipo de cobertura predominante · "+anioSuelo : "Cobertura anual sin dato";
     if(!suelo && opcion.selected) $("base-mapa").value="riesgo";
     escalas.poblacion=poblacion; escalas.dias_secos=secos;
     for (const opt of $("base-mapa").options) if(medidas[opt.value]) opt.disabled=!escalas[opt.value];

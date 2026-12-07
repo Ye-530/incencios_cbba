@@ -1,6 +1,6 @@
 <title>Riesgo de incendios Cochabamba</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap">
+
 <style>
 /* Hoja cartográfica: superficie fría y neutra para que lo único cálido sea el riesgo. */
 :root {
@@ -140,12 +140,28 @@ select, input[type="date"] {
   header h1 { font-size: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+
+.hoja header { border-left: 6px solid var(--accent); padding-left: 1.1rem; }
+.hoja header h1 { font-size:clamp(1.7rem,4vw,3rem); letter-spacing:-.035em; line-height:1.08; }
+.hoja header p { max-width:68ch; }
+.ficha { border-top:4px solid var(--accent); }
+.ficha h3 { margin:.6rem 0; font-size:1rem; }
+.ficha p,.comparacion p {font-size:.86rem;line-height:1.5;color:var(--ink-2)}
+.banda { margin:.5rem 0; display:grid;grid-template-columns:1fr auto;gap:.2rem;align-items:center; }
+.banda progress { grid-column:1/-1;width:100%;height:.55rem;accent-color:var(--accent); }
+.banda strong,.comparacion td {font-variant-numeric:tabular-nums;}
+.comparacion {margin-block:1.1rem;padding:1rem 1.2rem}
+.comparacion table {border-collapse:collapse;width:100%;max-width:62rem}
+.comparacion th,.comparacion td {text-align:left;padding:.5rem;border-bottom:1px solid var(--line)}
+.comparacion td {width:28%}
+.comparacion progress {display:block;width:100%;height:.45rem;accent-color:var(--accent)}
+@media(max-width:500px){.comparacion th,.comparacion td{font-size:.8rem;padding:.4rem .2rem}}
 </style>
 
 <div class="hoja">
   <header>
-    <h1>Riesgo de incendios en Cochabamba</h1>
-    <p>Probabilidad de que cada celda de unos 500 m tenga al menos un foco de calor en la semana elegida.
+    <h1>Vigilancia semanal de Cochabamba</h1>
+    <p>El mapa estima la probabilidad de detectar al menos un foco de calor en cada celda de unos 500 m.
        Mueva la semana, acerque el mapa y pase el cursor por una celda para ver su clase y coordenadas.</p>
   </header>
 
@@ -199,11 +215,17 @@ select, input[type="date"] {
 
     <aside class="panel">
       <div class="caja">
-        <h2>Esta semana</h2>
+        <h2>Balance de la semana</h2>
         <div class="cifras" id="cifras"></div>
         <div class="aviso" id="aviso" hidden></div>
         <a id="mapa-archivado" hidden>Ver el mapa archivado de esta semana (PNG)</a>
       </div>
+      <section class="caja ficha">
+        <h2>Terreno de la prioridad</h2>
+        <div id="ficha" aria-live="polite"></div>
+        <p>WorldCover 2021. La vegetación incluye cultivos y humedales. La distancia se mide entre celdas en la malla de OpenStreetMap<span id="fecha-vias"></span>.</p>
+        <p>Estas capas describen el lugar. El modelo desplegado excluye ambas y el origen del calor requiere verificación.</p>
+      </section>
       <div class="caja">
         <h2>Clases de riesgo</h2>
         <ul class="leyenda" id="leyenda"></ul>
@@ -211,6 +233,17 @@ select, input[type="date"] {
     </aside>
   </section>
 
+  <section class="caja comparacion">
+    <h2>¿Cuánto se localizó al vigilar el 5 % de la malla?</h2>
+    <p id="periodo-prueba"></p>
+    <table><thead><tr><th scope="col">Modelo</th><th scope="col">Todas las detecciones</th><th scope="col">Focos nuevos</th></tr></thead>
+      <tbody id="desempeno"></tbody></table>
+    <p>Porcentaje de celdas con detección que quedaron dentro del área priorizada cada semana. Un foco nuevo corresponde a una celda sin fuego cercano en las cuatro semanas anteriores.</p>
+    <details><summary>Captura con más territorio y cobertura necesaria</summary>
+      <table><thead><tr><th scope="col">Modelo</th><th scope="col">Captura al vigilar el 10 %</th><th scope="col">Área para captar la mitad</th></tr></thead>
+      <tbody id="cobertura"></tbody></table>
+    </details>
+  </section>
   <section class="notas">
     <div class="caja">
       <h2>Cómo aprende el modelo</h2>
@@ -221,14 +254,10 @@ select, input[type="date"] {
       </ul>
     </div>
     <div class="caja">
-      <h2>Qué tan bien acierta</h2>
-      <ul id="desempeno"></ul>
-    </div>
-    <div class="caja">
       <h2>Qué mide y qué no</h2>
       <ul>
         <li>El dato de origen son focos de calor del satélite VIIRS (NASA FIRMS): incluyen chaqueos y quemas agrícolas, no solo incendios forestales.</li>
-        <li>Una celda en riesgo muy alto no arderá con certeza: la leyenda dice cuántas ardieron en la prueba.</li>
+        <li>La leyenda muestra la frecuencia de detecciones observadas en cada clase durante la prueba histórica.</li>
         <li id="nota-datos"></li>
       </ul>
     </div>
@@ -430,6 +459,30 @@ const D = /*__DATOS__*/;
     poner("Centro", (M.norte - (fila + 0.5) * M.celda).toFixed(4) + ", " + (M.oeste + (col + 0.5) * M.celda).toFixed(4), "mono");
     if (estado.obs && estado.obs.indexOf(id) >= 0) poner("Esa semana", "hubo foco observado");
   }
+  function fichaTerreno(t, puesto) {
+    const ficha = $("ficha"); ficha.replaceChildren();
+    if (!t) { ficha.textContent = "Sin prioridades disponibles."; return; }
+    const id = Math.floor((M.norte-t[0])/M.celda)*NC + Math.floor((t[1]-M.oeste)/M.celda);
+    const datos = D.territorio?.[id] || {};
+    const titulo = document.createElement("h3");
+    titulo.textContent = puesto + ". " + nombre(D.municipios[t[3]]) + " · celda " + id;
+    ficha.append(titulo);
+    for (const [campo, etiqueta] of [["vegetacion","Vegetación"], ["urbano","Superficie construida"]]) {
+      const banda = document.createElement("div"), valor = document.createElement("strong");
+      banda.className = "banda"; banda.append(etiqueta);
+      valor.textContent = Number.isFinite(datos[campo]) ? pct(datos[campo], 1) : "Sin dato";
+      banda.append(valor); ficha.append(banda);
+      if (Number.isFinite(datos[campo])) {
+        const barra = document.createElement("progress"); barra.max=1; barra.value=datos[campo];
+        barra.setAttribute("aria-hidden","true"); banda.append(barra);
+      }
+    }
+    const via = document.createElement("p");
+    via.textContent = datos.via_km === 0 ? "Una vía cartografiada cruza la celda." :
+      Number.isFinite(datos.via_km) ? "Celda con vía más próxima: " + num(datos.via_km, 2) + " km." : "Vías: sin dato.";
+    ficha.append(via);
+    $("fecha-vias").textContent = D.fecha_vias ? " del " + D.fecha_vias : "";
+  }
   function actualizarPanel() {
     const e = semanaActual(), total = e.cls.reduce((a, b) => a + b, 0), futuro = !e.obs;
     $("t-semana").textContent = "Semana " + e.sem + " · " + fechaLarga(e);
@@ -442,11 +495,11 @@ const D = /*__DATOS__*/;
       d.className = "cifra"; b.textContent = valor; s.textContent = texto; d.append(b, s); cifras.append(d);
     };
     const altas = e.cls[3] + e.cls[4];
-    cifra(num(altas), "celdas en riesgo alto o muy alto (" + pct(altas / total, 2) + " del departamento)");
-    cifra(num(e.esp), "celdas con fuego esperadas");
+    cifra(num(altas), "celdas en riesgo alto o muy alto (" + pct(altas / total, altas > 0 && altas / total < .0001 ? 4 : 2) + " del departamento)");
+    cifra(num(e.esp, 1), "celdas con detección esperadas");
     if (!futuro) {
       const nobs = e.obs.length;
-      cifra(num(nobs), "celdas con fuego observadas");
+      cifra(num(nobs), "celdas con detección observadas");
       const enAltas = e.aciertos[3] + e.aciertos[4], enMod = enAltas + e.aciertos[2];
       cifra(nobs ? pct(enMod / nobs, 0) : "—", "de las observadas cayó en riesgo moderado o mayor" + (nobs ? " (" + pct(enAltas / nobs, 0) + " en alto o muy alto)" : ""));
     }
@@ -458,9 +511,11 @@ const D = /*__DATOS__*/;
     const aviso = $("aviso");
     aviso.hidden = !e.aviso; aviso.textContent = e.aviso || "";
     const lista = $("top"); lista.textContent = "";
+    fichaTerreno(e.top[0], 1);
     e.top.forEach((t, i) => {
       const li = document.createElement("li"), b = document.createElement("button");
       b.type = "button";
+      if (i === 0) b.setAttribute("aria-current","true");
       const n = document.createElement("span"); n.className = "n"; n.textContent = (i + 1) + ".";
       const lugar = document.createElement("span"); lugar.className = "lugar"; lugar.textContent = nombre(D.municipios[t[3]]);
       const coord = document.createElement("small"); coord.className = "mono"; coord.textContent = t[0].toFixed(4) + ", " + t[1].toFixed(4);
@@ -474,7 +529,7 @@ const D = /*__DATOS__*/;
         estado.tx = ancho / 2 - (col + 0.5) * ex(); estado.ty = alto / 2 - (fila + 0.5) * ey();
         lista.querySelectorAll("button").forEach((x) => x.removeAttribute("aria-current"));
         b.setAttribute("aria-current", "true");
-        dibujar(); leerCelda(estado.sel);
+        fichaTerreno(t, i + 1); dibujar(); leerCelda(estado.sel);
       });
       li.append(b); lista.append(li);
     });
@@ -482,13 +537,13 @@ const D = /*__DATOS__*/;
   }
   function pintarLeyenda() {
     const ul = $("leyenda"); ul.textContent = "";
-    const tabla = D.clases_prueba[estado.modo] || [];
+    const tabla = D.evaluacion_vigente === false ? [] : D.clases_prueba[estado.modo] || [];
     for (let k = 4; k >= 0; k--) {
       const li = document.createElement("li"), i = document.createElement("i"), b = document.createElement("b"), s = document.createElement("span");
       i.style.background = k === 0 ? "var(--dept)" : "var(--r" + k + ")";
       b.textContent = CLASES[k];
       const f = tabla[k] ? tabla[k].frecuencia_observada : null;
-      s.textContent = rango(k) + (f ? " · en la prueba ardió 1 de cada " + num(Math.round(1 / f)) : "");
+      s.textContent = rango(k) + (f ? " · en la prueba hubo detección en 1 de cada " + num(Math.round(1 / f)) : "");
       li.append(i, b, s); ul.append(li);
     }
     const li = document.createElement("li"); li.className = "extra";
@@ -497,18 +552,32 @@ const D = /*__DATOS__*/;
     li.append(foco); ul.append(li);
   }
   function pintarDesempeno() {
-    const ul = $("desempeno"), d = D.desempeno; ul.textContent = "";
-    const item = (t) => { const li = document.createElement("li"); li.textContent = t; ul.append(li); };
-    const a = D.anios_prueba;
-    if (d.gbm_operativo) item("Prueba " + a[0] + "–" + a[1] + ", modo operativo: el 5 % de celdas de mayor riesgo de cada semana contuvo el " + pct(d.gbm_operativo.captura_5, 0) + " de las celdas con fuego; el 10 %, el " + pct(d.gbm_operativo.captura_10, 0) + ".");
-    if (d.gbm_estacional) item("Modo estacional: " + pct(d.gbm_estacional.captura_5, 0) + " y " + pct(d.gbm_estacional.captura_10, 0) + ".");
-    if ([d.gbm_operativo, d.recurrencia, d.gbm_estacional].every(m => m && Number.isFinite(m.captura_nuevos_5))) {
-      item("Focos nuevos (sin detecciones cercanas en las cuatro semanas previas), captura al 5 %: operativo "
-        + pct(d.gbm_operativo.captura_nuevos_5, 2) + ", recurrencia " + pct(d.recurrencia.captura_nuevos_5, 2)
-        + ", estacional " + pct(d.gbm_estacional.captura_nuevos_5, 2) + ".");
+    const tabla = $("desempeno"); tabla.replaceChildren();
+    $("periodo-prueba").textContent = "Prueba histórica " + D.anios_prueba.join("–") + ".";
+    const cobertura = $("cobertura"); cobertura.replaceChildren();
+    if (D.evaluacion_vigente === false) {
+      $("periodo-prueba").textContent += " Las métricas guardadas corresponden a otra preparación. Ejecute evaluar y vuelva a generar el visor.";
+      return;
     }
-    if (d.provincia) item("El enfoque por provincia, con el mismo territorio señalado: " + pct(d.provincia.captura_5, 0) + " y " + pct(d.provincia.captura_10, 0) + ".");
-    if (d.gbm_operativo && d.provincia) item("Para capturar la mitad del fuego hay que señalar el " + pct(d.gbm_operativo.area_50, 1) + " del territorio con el modelo operativo y el " + pct(d.provincia.area_50, 1) + " por provincia.");
+    for (const [clave, etiqueta] of Object.entries({gbm_operativo:"Boosting operativo · desplegado",
+        bosque_operativo:"Bosque operativo", gbm_estacional:"Boosting estacional", recurrencia:"Recurrencia", provincia:"Referencia provincial"})) {
+      const modelo = D.desempeno[clave];
+      if (!modelo) continue;
+      const fila = tabla.insertRow(), titulo = document.createElement("th");
+      titulo.scope = "row"; titulo.textContent = etiqueta; fila.append(titulo);
+      const detalle = cobertura.insertRow(); detalle.append(titulo.cloneNode(true));
+      for (const campo of ["captura_10","area_50"]) {
+        detalle.insertCell().textContent = Number.isFinite(modelo[campo]) ? pct(modelo[campo], 2) : "Sin dato";
+      }
+      for (const campo of ["captura_5","captura_nuevos_5"]) {
+        const valor = modelo[campo], td = fila.insertCell();
+        td.textContent = Number.isFinite(valor) ? pct(valor, 2) : "Sin dato";
+        if (Number.isFinite(valor)) {
+          const barra = document.createElement("progress");
+          barra.value = valor; barra.max = 1; barra.setAttribute("aria-hidden","true"); td.append(barra);
+        }
+      }
+    }
   }
 
   // ---------- flujo
@@ -522,6 +591,7 @@ const D = /*__DATOS__*/;
   }
   function fijarSemana(k) {
     const n = D.series[serieActual()].length;
+    estado.sel = null;
     estado.k = Math.max(0, Math.min(n - 1, k)); $("semana").value = estado.k;
     $("fecha").value = semanaActual().ini;
     mostrar();
@@ -644,7 +714,7 @@ const D = /*__DATOS__*/;
     $("nota-datos").textContent = "Los focos disponibles llegan hasta el " + D.ultima_fecha_focos.split("-").reverse().join("/") +
       ". El calendario de " + D.anios_futuros[1] + " es provisional hasta cargar los focos de " + D.anios_futuros[0] + "." +
       ((D.anios_seguimiento || []).length ? " El modo operativo de " + D.anios_seguimiento.join(" y ") + " muestra reconstrucciones calculadas al generar este visor. Los mapas emitidos se guardan en la carpeta semanal del proyecto." : "") +
-      (D.fuentes_fijas ? " Se retiraron " + D.fuentes_fijas + " celdas con fuentes de calor fijas (hornos, antorchas de gas), que el satélite detecta todo el año y de noche." : "");
+      (D.fuentes_fijas ? " La regla de persistencia identificó " + D.fuentes_fijas + " posibles fuentes fijas con actividad nocturna recurrente." : "");
     $("pie").textContent = "Generado el " + D.generado.split("-").reverse().join("/") + " con el proyecto incendios_cochabamba (python -m incendios visor). Celdas de " +
       num(KM_CELDA * 1000, 0) + " m × " + num(M.celda * 111320 * COS, 0) + " m.";
     ajustarTamano();

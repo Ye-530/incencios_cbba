@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from incendios import actualizacion, config, evaluacion as ev, flujo, prediccion
+from incendios import actualizacion, capas, config, evaluacion as ev, flujo, prediccion
 from incendios.tiempo import info_semana, inicio_semana, semanas_de_anio
 
 PLANTILLA = Path(__file__).resolve().parents[1] / "visor_plantilla.html"
@@ -100,6 +100,28 @@ def mapas_archivados(carpeta):
     return mapas
 
 
+def contexto_prioridades(series, malla, estaticas, caminos):
+    """Consulta las capas en la celda de cada prioridad sin modificar sus probabilidades."""
+    coordenadas = {(p[0], p[1]) for semanas in series.values() for semana in semanas for p in semana["top"]}
+    if not coordenadas:
+        return {}
+    lat, lon = zip(*sorted(coordenadas))
+    ids = malla.id_celda(lon, lat)
+    if np.any(ids < 0):
+        raise ValueError("Hay prioridades fuera de la malla del visor")
+    vegetacion = sum(estaticas["lc_" + clase].ravel()[ids]
+                     for clase in ("arbol", "arbusto", "pasto", "cultivo", "humedal"))
+    urbano = estaticas["lc_urbano"].ravel()[ids]
+    distancia = (caminos.estatica("dist_via_km").ravel()[ids] if caminos is not None
+                 else np.full(len(ids), np.nan))
+
+    def valor(numero):
+        return round(float(numero), 4) if np.isfinite(numero) else None
+
+    return {int(celda): {"vegetacion": valor(v), "urbano": valor(u), "via_km": valor(km)}
+            for celda, v, u, km in zip(ids, vegetacion, urbano, distancia)}
+
+
 def opciones(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--solo-contenido", type=Path, metavar="RUTA",
@@ -116,7 +138,8 @@ def main(argv=None):
     est = flujo.cargar_estaticas(ctx.malla, ctx.rutas, verboso=False)
     tablas = ctx.rutas.tablas
     resumen = json.loads((tablas / "evaluacion_resumen.json").read_text(encoding="utf-8"))
-    if "huella" not in resumen or flujo.claves_distintas(resumen["huella"], ctx.notas["huella"]):
+    evaluacion_vigente = bool(resumen.get("huella")) and not flujo.claves_distintas(resumen["huella"], ctx.notas["huella"])
+    if not evaluacion_vigente:
         print("  AVISO: las métricas de reports/tablas/evaluacion_resumen.json son de otra corrida (otra preparación, "
               "otros datos o un `evaluar` anterior): el panel «Qué tan bien acierta» y las frecuencias por clase del "
               "visor no corresponden a los mapas que muestra. Ejecute antes: python -m incendios evaluar")
@@ -177,7 +200,12 @@ def main(argv=None):
 
     m = ctx.malla
     t_pru = resumen["modelos_prueba"]
+    ruta_vias = ctx.rutas.capas / "caminos.npz"
+    caminos = capas.cargar(ruta_vias, m) if ruta_vias.exists() else None
     datos = {
+        "territorio": contexto_prioridades(series, m, est, caminos),
+        "evaluacion_vigente": evaluacion_vigente,
+        "fecha_vias": caminos.meta.get("bajado") if caminos else None,
         "generado": str(date.today()),
         "malla": {"oeste": m.oeste, "norte": m.norte, "celda": m.celda, "ncols": m.ncols, "nfilas": m.nfilas},
         "umbrales": list(config.UMBRALES_CLASES),
@@ -198,20 +226,24 @@ def main(argv=None):
         "desempeno": {
             nombre: {k: t_pru[nombre][k] for k in ("captura_1", "captura_5", "captura_10", "area_50", "area_80",
                                                    "roc_auc", "pr_auc", "captura_nuevos_5") if k in t_pru[nombre]}
-            for nombre in ("gbm_operativo", "gbm_estacional", "provincia", "recurrencia") if nombre in t_pru},
+            for nombre in ("gbm_operativo", "bosque_operativo", "gbm_estacional", "provincia", "recurrencia") if nombre in t_pru},
         "clases_prueba": resumen["clases"],
     }
+    escribir_visor(datos, ctx.rutas.visor, args.solo_contenido)
+
+
+def escribir_visor(datos, destino, solo_contenido=None):
+    """Escribe el visor autónomo a partir del mismo conjunto de mapas y métricas."""
     html = PLANTILLA.read_text(encoding="utf-8")
     if MARCA not in html:
         raise RuntimeError(f"La plantilla no contiene la marca {MARCA}")
     carga = json.dumps(datos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     contenido = html.replace(MARCA, carga)
-    destino = ctx.rutas.visor
     destino.write_text(CABECERA + contenido, encoding="utf-8")
-    print(f"Visor: {destino}  ({destino.stat().st_size / 1e6:.1f} MB, {sum(len(v) for v in series.values())} mapas semanales)")
-    if args.solo_contenido:
-        args.solo_contenido.write_text(contenido, encoding="utf-8")
-        print(f"Contenido sin cabecera: {args.solo_contenido}")
+    print(f"Visor: {destino}  ({destino.stat().st_size / 1e6:.1f} MB, {sum(len(v) for v in datos['series'].values())} mapas semanales)")
+    if solo_contenido:
+        solo_contenido.write_text(contenido, encoding="utf-8")
+        print(f"Contenido sin cabecera: {solo_contenido}")
 
 
 if __name__ == "__main__":

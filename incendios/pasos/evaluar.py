@@ -162,6 +162,18 @@ TITULOS_MD = {"descripcion": "Modelo", "roc_auc": "ROC-AUC", "pr_auc": "PR-AUC",
               "captura_nuevos_5": "Focos nuevos, captura 5 %", "captura_nuevos_10": "Focos nuevos, captura 10 %"}
 
 
+def contexto_territorial(informes):
+    figura = "figuras/vegetacion_y_vias_validacion.png"
+    tabla = "tablas/vegetacion_y_vias_validacion.csv"
+    if not all((informes / archivo).is_file() for archivo in (figura, tabla)):
+        return []
+    return ["## Vegetación y vías en las celdas de validación", "",
+            f"![Detecciones por mil celdas-semana según vegetación y presencia de vías]({figura})", "",
+            "El cruce usa WorldCover 2021 y una red vial descargada después de la validación. "
+            "Describe el entorno y la frecuencia observada. Las probabilidades de los mapas se calculan "
+            f"sin estas dos capas. [Consultar conteos y denominadores]({tabla}).", ""]
+
+
 def escribir_resultados(ctx, t_val, t_pru, clases, desg, imp, ablacion_t, series, nivel, ruta):
     """Resumen legible de todos los resultados, generado solo a partir de las tablas."""
     def tabla(t, columnas, formatos):
@@ -188,6 +200,7 @@ def escribir_resultados(ctx, t_val, t_pru, clases, desg, imp, ablacion_t, series
         "Foco nuevo: celda con fuego sin ningún foco a menos de ~2,75 km en las cuatro semanas anteriores.", "",
         "La evaluación de focos nuevos conserva el orden de prioridad de la malla completa. El [contraste semanal de validación y prueba](tablas/comparacion_focos_nuevos.csv) incluye la diferencia entre boosting operativo y recurrencia, con un intervalo por remuestreo de semanas.", "",
     ]
+    partes += contexto_territorial(ruta.parent)
     for regimen, t in clases.items():
         partes += [f"### Clases de riesgo, modo {regimen} (prueba)", "",
                    ev.tabla_md(t, {"umbral_inferior": "pct2", "pct_celdas": "dec3", "pct_focos": "dec1",

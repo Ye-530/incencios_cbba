@@ -129,6 +129,16 @@ def cartografia_local(malla, estaticas, carpeta_osm):
     return {"raster_vegetacion": png_b64(porcentaje), "carreteras": carreteras}
 
 
+def inventario_variables(grupos, modelo):
+    """Relaciona las columnas candidatas con las que recibió el estimador desplegado."""
+    if modelo is None:
+        return None
+    activas = set(modelo.variables)
+    return {grupo: {"usadas": [v for v in nombres if v in activas],
+                    "excluidas": [v for v in nombres if v not in activas]}
+            for grupo, nombres in grupos.items()}
+
+
 def contexto_prioridades(series, malla, estaticas, caminos):
     """Consulta las capas en la celda de cada prioridad sin modificar sus probabilidades."""
     coordenadas = {(p[0], p[1]) for semanas in series.values() for semana in semanas for p in semana["top"]}
@@ -233,6 +243,8 @@ def main(argv=None):
     caminos = capas.cargar(ruta_vias, m) if ruta_vias.exists() else None
     datos = {
         **cartografia_local(m, est, ctx.rutas.capas / "osm"),
+        "variables_despliegue": {modo: inventario_variables(ctx.constructor.grupos(modo), ajuste)
+                                for modo, ajuste in (("operativo", modelo_op), ("estacional", modelo))},
         "territorio": contexto_prioridades(series, m, est, caminos),
         "evaluacion_vigente": evaluacion_vigente,
         "fecha_vias": caminos.meta.get("bajado") if caminos else None,

@@ -328,6 +328,7 @@ summary {cursor:pointer}.pie {font-size:.8rem}
   <section id="metodo" class="pliego notas" hidden>
     <div class="caja">
       <h2>Cómo aprende el modelo</h2>
+      <details id="inventario"><summary>Variables del modelo desplegado</summary><p id="total-variables"></p><div id="grupos-variables"></div></details>
       <p>El modelo aprende de ejemplos históricos mediante clasificación supervisada. Combina árboles de decisión para estimar la probabilidad de que VIIRS detecte fuego en cada celda durante la semana.</p>
       <ul>
         <li><b>Operativo:</b> usa ERA5-Land hasta el martes anterior y los focos hasta el domingo. Sirve para la semana que empieza.</li>
@@ -749,7 +750,31 @@ const D = /*__DATOS__*/;
     }
     fijarSemana(k);
   }
+  function mostrarVariables(modo) {
+    const grupos = D.variables_despliegue?.[modo];
+    const panel = $("grupos-variables"); panel.replaceChildren();
+    if (!grupos) { $("total-variables").textContent = "Inventario no disponible para este modo."; return; }
+    const etiquetas = {terreno:"Relieve", historial:"Historial de focos", epoca:"Calendario",
+      clima_normal:"Clima habitual", fuego_reciente:"Focos de semanas anteriores",
+      clima_antecedente:"Clima reciente", fuego_dias:"Focos de días anteriores", cobertura:"Cobertura vegetal y urbana",
+      uso_suelo:"Uso del suelo", caminos:"Red vial", poblacion:"Población", quemas_previas:"Quemas previas", deforestacion:"Deforestación"};
+    let total=0, usadas=0;
+    for (const [grupo,variables] of Object.entries(grupos)) {
+      const n=variables.usadas.length, cantidad=n+variables.excluidas.length;
+      usadas+=n; total+=cantidad;
+      const detalle=document.createElement("details"), resumen=document.createElement("summary");
+      resumen.textContent=(etiquetas[grupo] || grupo)+" · "+n+" de "+cantidad+" utilizadas";
+      detalle.append(resumen);
+      for (const [clave,titulo] of [["usadas","Utilizadas"],["excluidas","Excluidas"]]) {
+        if (!variables[clave].length) continue;
+        const p=document.createElement("p"); p.textContent=titulo+": "+variables[clave].join(", "); detalle.append(p);
+      }
+      panel.append(detalle);
+    }
+    $("total-variables").textContent="Modo "+modo+" · "+usadas+" variables utilizadas de "+total+" candidatas.";
+  }
   function fijarModo(modo, anio, k) {
+    mostrarVariables(modo);
     estado.modo = modo;
     $("modo-operativo").setAttribute("aria-pressed", modo === "operativo");
     $("modo-estacional").setAttribute("aria-pressed", modo === "estacional");

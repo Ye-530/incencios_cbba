@@ -207,6 +207,12 @@ summary {cursor:pointer}.pie {font-size:.8rem}
 .clave-mapa i {display:inline-block;width:.9rem;height:.7rem;border:1px solid var(--muted)}
 .clave-mapa .urb {border:2px solid var(--urban);background:transparent}
 .clave-mapa .obs {border-radius:50%;width:.65rem;height:.65rem;background:var(--obs)}
+.capas-base {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1.3rem;background:var(--panel);padding:.6rem .8rem}
+.capas-base label {display:flex;align-items:center;gap:.45rem}
+.clave-mapa .via {height:0;border:0;border-top:2px solid var(--via)}
+:root {--via:#504767}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--via:#c3b9dc}}
+:root[data-theme="dark"]{--via:#c3b9dc}
 </style>
 
 <div class="hoja">
@@ -254,9 +260,11 @@ summary {cursor:pointer}.pie {font-size:.8rem}
   <section id="mapa-semanal" class="escena" aria-label="Mapa semanal">
    <div class="columna">
     <div class="mapa" id="marco">
+      <div class="capas-base"><label>Ver mapa de <select id="base-mapa"><option value="riesgo">Riesgo semanal</option><option value="vegetacion">Vegetación · 2021</option></select></label>
+        <label><input type="checkbox" id="ver-carreteras" checked> Carreteras principales</label></div>
       <div class="superficie-mapa">
       <canvas id="mapa" role="img" aria-label="Mapa de riesgo de incendio del departamento de Cochabamba"></canvas>
-      <div class="titulo-semana"><b id="t-semana"></b><small id="t-modo"></small></div>
+      <div class="titulo-semana"><b id="titulo-verde" hidden>Vegetación · WorldCover 2021</b><b id="t-semana"></b><small id="t-modo"></small></div>
       <div class="zoom">
         <button type="button" class="boton" id="acercar" aria-label="Acercar">+</button>
         <button type="button" class="boton" id="alejar" aria-label="Alejar">&minus;</button>
@@ -265,9 +273,9 @@ summary {cursor:pointer}.pie {font-size:.8rem}
       <div class="escala" id="escala"><span></span><i></i></div>
       <div class="lectura" id="lectura" aria-live="polite"></div>
       </div>
-      <div class="clave-mapa"><strong>Probabilidad semanal de detección por celda</strong>
+      <div class="clave-mapa"><strong id="titulo-clave">Probabilidad semanal de detección por celda</strong>
         <ul id="rangos-mapa"></ul><ul><li id="simbolo-urbano"><i class="urb"></i>Contorno urbano · WorldCover</li>
-        <li id="simbolo-foco"><i class="obs"></i>Detección observada · VIIRS</li></ul></div>
+        <li id="simbolo-via"><i class="via"></i>Carreteras principales · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></li><li id="simbolo-foco"><i class="obs"></i>Detección observada · VIIRS</li></ul></div>
     </div>
       <div class="caja">
         <h2>Clases de riesgo</h2>
@@ -402,20 +410,26 @@ const D = /*__DATOS__*/;
     const hex = (n) => cs.getPropertyValue(n).trim();
     const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
     color = { nombres: {}, rgb: {} };
-    ["--map-out", "--dept", "--urban", "--water", "--b-dept", "--b-muni", "--r1", "--r2", "--r3", "--r4", "--obs", "--obs-ring", "--ink", "--ink-2", "--panel", "--accent"]
+    ["--via", "--map-out", "--dept", "--urban", "--water", "--b-dept", "--b-muni", "--r1", "--r2", "--r3", "--r4", "--obs", "--obs-ring", "--ink", "--ink-2", "--panel", "--accent"]
       .forEach((n) => { color.nombres[n] = hex(n); color.rgb[n] = rgb(hex(n)); });
   }
 
   // ---------- dibujo
+  const verdes = ["#edeadf","#c6dfad","#91c588","#529e69","#216645"];
+  const leyendaVerde = ["0 %","1–25 %","26–50 %","51–75 %","76–100 %"];
+  const rgbVerdes = verdes.map(h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16)));
+  const verVegetacion = () => $("base-mapa").value === "vegetacion";
+  let vegetacion, trazadoVial, recorteVial;
   function pintarRejilla() {
     const img = gf.createImageData(NC, NF), px = img.data, c = estado.clases;
     const paleta = [color.rgb["--dept"], color.rgb["--r1"], color.rgb["--r2"], color.rgb["--r3"], color.rgb["--r4"]];
     const verContexto = $("ver-contexto").checked;
+    const verde = verVegetacion();
     for (let i = 0; i < c.length; i++) {
       const k = c[i];
       if (k === 255) continue;
-      let col = paleta[k];
-      if (k === 0 && verContexto && contexto) {
+      let col = verde ? (vegetacion[i] === 255 ? color.rgb["--map-out"] : rgbVerdes[Math.ceil(vegetacion[i]/25)]) : paleta[k];
+      if (!verde && k === 0 && verContexto && contexto) {
         if (contexto[i] === 2) col = color.rgb["--water"];
       }
       px[4 * i] = col[0]; px[4 * i + 1] = col[1]; px[4 * i + 2] = col[2]; px[4 * i + 3] = 255;
@@ -446,6 +460,16 @@ const D = /*__DATOS__*/;
     }
     return trazado;
   }
+  function caminoDeLineas(lineas, cerrar=false) {
+    const path = new Path2D();
+    for (const coords of lineas) {
+      if (coords.length<4) continue;
+      path.moveTo(coords[0],coords[1]);
+      for (let i=2;i<coords.length;i+=2) path.lineTo(coords[i],coords[i+1]);
+      if (cerrar) path.closePath();
+    }
+    return path;
+  }
   let bordeCiudad;
   function dibujar() {
     if (!estado.clases) return;
@@ -458,6 +482,11 @@ const D = /*__DATOS__*/;
     if (bordeCiudad && $("ver-contexto").checked) {
       g.save(); g.translate(estado.tx,estado.ty); g.scale(ex(),ey());
       g.strokeStyle=color.nombres["--urban"]; g.lineWidth=.8/ey(); g.stroke(bordeCiudad); g.restore();
+    }
+    if ($("ver-carreteras").checked && trazadoVial) {
+      g.save(); g.translate(estado.tx,estado.ty); g.scale(ex(),ey()); g.clip(recorteVial,"evenodd");
+      g.strokeStyle=color.nombres["--panel"]; g.lineWidth=2.3/ey(); g.stroke(trazadoVial);
+      g.strokeStyle=color.nombres["--via"]; g.lineWidth=1.15/ey(); g.stroke(trazadoVial); g.restore();
     }
     trazar(D.contorno_departamento, 1.6, color.nombres["--b-dept"]);
     if (estado.obs && $("ver-focos").checked) {
@@ -544,11 +573,12 @@ const D = /*__DATOS__*/;
     };
     if (id === null || !estado.clases || estado.clases[id] === 255) {
       const s = document.createElement("span");
-      s.textContent = "Pase el cursor o toque una celda del departamento para ver su riesgo.";
+      s.textContent = "Toque una celda o pase el cursor para consultar su riesgo y vegetación.";
       caja.append(s); return;
     }
     const k = estado.clases[id], fila = Math.floor(id / NC), col = id % NC;
     poner("Riesgo", CLASES[k] + " (" + rango(k) + ")");
+    if (vegetacion) poner("Vegetación 2021", vegetacion[id] === 255 ? "Sin dato" : vegetacion[id]+" %");
     if (muni && muni[id] !== 255) poner("Municipio", nombre(D.municipios[muni[id]]) + ", prov. " + nombre(D.provincia_de_municipio[muni[id]]));
     if (contexto?.[id] === 1) poner("Entorno", "urbano según WorldCover");
     poner("Centro", (M.norte - (fila + 0.5) * M.celda).toFixed(4) + ", " + (M.oeste + (col + 0.5) * M.celda).toFixed(4), "mono");
@@ -637,15 +667,20 @@ const D = /*__DATOS__*/;
     $("ver-focos").disabled = futuro;
   }
   function actualizarSimbolos() {
+    $("simbolo-via").hidden = !$("ver-carreteras").checked;
     $("simbolo-urbano").hidden = !$("ver-contexto").checked;
     $("simbolo-foco").hidden = !$("ver-focos").checked || !estado.obs?.length;
   }
   function pintarLeyenda() {
     const bandas = $("rangos-mapa"); bandas.replaceChildren();
+    const verde = verVegetacion();
+    $("titulo-verde").hidden = !verde;
+    $("titulo-clave").textContent = verde ? "Vegetación en la celda · WorldCover 2021 (incluye cultivos y humedales)" : "Probabilidad semanal de detección por celda";
     CLASES.forEach((nombre,k) => {
       const li=document.createElement("li"), color=document.createElement("i");
       color.style.background = k ? "var(--r"+k+")" : "var(--dept)";
-      li.append(color,rango(k)); li.title=nombre; bandas.append(li);
+      if (verde) color.style.background = verdes[k];
+      li.append(color,verde ? leyendaVerde[k] : rango(k)); if (!verde) li.title=nombre; bandas.append(li);
     });
     const ul = $("leyenda"); ul.textContent = "";
     const tabla = D.evaluacion_vigente === false ? [] : D.clases_prueba[estado.modo] || [];
@@ -815,7 +850,11 @@ const D = /*__DATOS__*/;
     }, 700);
   });
   $("fecha").addEventListener("change", (e) => { detener(); irAFecha(e.target.value); });
-  ["ver-focos", "ver-limites", "ver-contexto"].forEach((id) => $(id).addEventListener("change", () => { actualizarSimbolos(); pintarRejilla(); dibujar(); }));
+  $("base-mapa").addEventListener("change", () => {
+    pintarLeyenda(); pintarRejilla(); dibujar(); leerCelda(estado.sel);
+    $("mapa").setAttribute("aria-label", verVegetacion() ? "Cobertura vegetal de Cochabamba en 2021" : "Probabilidad semanal de detección en Cochabamba");
+  });
+  ["ver-carreteras", "ver-focos", "ver-limites", "ver-contexto"].forEach((id) => $(id).addEventListener("change", () => { actualizarSimbolos(); pintarRejilla(); dibujar(); }));
   $("acercar").addEventListener("click", () => zoom(1.6, ancho / 2, alto / 2));
   $("alejar").addEventListener("click", () => zoom(1 / 1.6, ancho / 2, alto / 2));
   $("encuadrar").addEventListener("click", () => { estado.sel = null; encuadrar(); dibujar(); leerCelda(null); });
@@ -868,6 +907,12 @@ const D = /*__DATOS__*/;
   (async function () {
     leerColores();
     [muni, contexto] = await Promise.all([decodificar(D.raster_municipio), decodificar(D.raster_contexto)]);
+    if (D.raster_vegetacion) vegetacion=await decodificar(D.raster_vegetacion);
+    $("base-mapa").options[1].disabled = !vegetacion;
+    trazadoVial = caminoDeLineas(D.carreteras || []);
+    recorteVial = caminoDeLineas(D.contorno_departamento.flat(),true);
+    $("ver-carreteras").checked = !!D.carreteras?.length;
+    $("ver-carreteras").disabled = !D.carreteras?.length;
     bordeCiudad = bordeUrbano(contexto);
     const sx = new Float64Array(D.municipios.length), sy = new Float64Array(D.municipios.length), n = new Float64Array(D.municipios.length);
     for (let i = 0; i < muni.length; i++) if (muni[i] !== 255) { sx[muni[i]] += i % NC; sy[muni[i]] += Math.floor(i / NC); n[muni[i]]++; }

@@ -12,6 +12,7 @@ Genera reports/visor_riesgo.html (un solo archivo, sin servidor ni internet para
 """
 import argparse
 import base64
+import gzip
 import io
 import json
 from datetime import date
@@ -21,7 +22,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from incendios import actualizacion, capas, config, evaluacion as ev, flujo, prediccion
+from incendios import actualizacion, caminos as red_osm, capas, config, evaluacion as ev, flujo, prediccion
 from incendios.tiempo import info_semana, inicio_semana, semanas_de_anio
 
 PLANTILLA = Path(__file__).resolve().parents[1] / "visor_plantilla.html"
@@ -100,6 +101,34 @@ def mapas_archivados(carpeta):
     return mapas
 
 
+CLASES_VERDES = ("arbol", "arbusto", "pasto", "cultivo", "humedal")
+
+
+def cartografia_local(malla, estaticas, carpeta_osm):
+    """Cobertura porcentual y geometría vial en coordenadas de la malla del visor."""
+    verde = sum(estaticas["lc_" + clase] for clase in CLASES_VERDES)
+    porcentaje = np.full(malla.forma, 255, dtype=np.uint8)
+    validos = np.isfinite(verde)
+    porcentaje[validos] = np.rint(100 * np.clip(verde[validos], 0, 1)).astype(np.uint8)
+
+    def respuestas():
+        for archivo in sorted(carpeta_osm.glob("caminos_*.json.gz")):
+            with gzip.open(archivo, "rt", encoding="utf-8") as f:
+                elementos = json.load(f)["elements"]
+            yield {"elements": [e for e in elementos if e.get("tags", {}).get("highway", "").removesuffix("_link")
+                                in ("motorway", "trunk", "primary")]}
+
+    carreteras = []
+    for via in red_osm.leer(respuestas()):
+        x = (via["lon"] - malla.oeste) / malla.celda
+        y = (malla.norte - via["lat"]) / malla.celda
+        puntos = np.round(np.column_stack([x, y]), 2)
+        distintos = puntos[np.r_[True, np.any(np.diff(puntos, axis=0) != 0, axis=1)]]
+        if len(distintos) > 1:
+            carreteras.append(distintos.ravel().tolist())
+    return {"raster_vegetacion": png_b64(porcentaje), "carreteras": carreteras}
+
+
 def contexto_prioridades(series, malla, estaticas, caminos):
     """Consulta las capas en la celda de cada prioridad sin modificar sus probabilidades."""
     coordenadas = {(p[0], p[1]) for semanas in series.values() for semana in semanas for p in semana["top"]}
@@ -110,7 +139,7 @@ def contexto_prioridades(series, malla, estaticas, caminos):
     if np.any(ids < 0):
         raise ValueError("Hay prioridades fuera de la malla del visor")
     vegetacion = sum(estaticas["lc_" + clase].ravel()[ids]
-                     for clase in ("arbol", "arbusto", "pasto", "cultivo", "humedal"))
+                     for clase in CLASES_VERDES)
     urbano = estaticas["lc_urbano"].ravel()[ids]
     distancia = (caminos.estatica("dist_via_km").ravel()[ids] if caminos is not None
                  else np.full(len(ids), np.nan))
@@ -203,6 +232,7 @@ def main(argv=None):
     ruta_vias = ctx.rutas.capas / "caminos.npz"
     caminos = capas.cargar(ruta_vias, m) if ruta_vias.exists() else None
     datos = {
+        **cartografia_local(m, est, ctx.rutas.capas / "osm"),
         "territorio": contexto_prioridades(series, m, est, caminos),
         "evaluacion_vigente": evaluacion_vigente,
         "fecha_vias": caminos.meta.get("bajado") if caminos else None,

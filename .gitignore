@@ -11,6 +11,7 @@ build/
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
 .superpowers/
 
 # Credenciales y claves privadas (NUNCA subir a GitHub)
@@ -24,5 +25,12 @@ salidas/
 .revision_temporal/
 .ipynb_checkpoints/
 
+# Descargas en curso: la copia completa sustituye a la parcial al terminar.
+/data/**/*.parcial
+/data/**/*.parcial.*
+
 # Caché derivada de las teselas de relieve y cobertura
 /data/interim/estaticas.npz
+
+# Reconstrucciones de control del cuaderno; las emisiones se archivan en reports/semanal/.
+/reports/mapas/historico/

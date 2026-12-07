@@ -16,6 +16,8 @@ departamento de Cochabamba para esa semana, en celdas de unos 500 m, siguiendo C
 - **Actualización semanal:** baja los datos nuevos, reentrena si cambiaron las fuentes y predice
   la semana; ver [Actualización semanal](#actualización-semanal).
 
+En el visor, la capa de vegetación natural y el contorno urbano se dibujan sobre toda la malla. El mapa, la leyenda y la ficha identifican el año de MapBiomas utilizado. Para una fecha futura se muestra como referencia el último año disponible. El panel también muestra las últimas fechas con registros en los archivos locales de clima y de focos por satélite.
+
 El mapa semanal se genera con **boosting operativo**. En 98 semanas de prueba de 2024–2025 localizó el **38,32 %** de las celdas-semana con detección al priorizar el 5 % de la malla por semana. El bosque operativo alcanzó el **39,92 %** en la comparación retrospectiva. Para medir un cambio de algoritmo después de conocer esta prueba hacen falta semanas nuevas. [Comparación y gráfica](notebooks/05_evaluacion/04_evaluacion.ipynb).
 
 En focos nuevos, el boosting operativo capturó el **16,92 %** en prueba, frente al **23,77 %** de la recurrencia y el **26,45 %** del boosting estacional. La ventaja respecto a la recurrencia cambió de signo desde validación. [Comparación semanal](notebooks/05_evaluacion/05_errores_y_calibracion.ipynb).

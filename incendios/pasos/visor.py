@@ -20,6 +20,7 @@ from pathlib import Path
 
 
 import numpy as np
+import pandas as pd
 from PIL import Image
 
 from incendios import clima, actualizacion, caminos as red_osm, capas, config, evaluacion as ev, flujo, prediccion
@@ -101,15 +102,8 @@ def mapas_archivados(carpeta):
     return mapas
 
 
-CLASES_VERDES = ("arbol", "arbusto", "pasto", "cultivo", "humedal")
-
-
-def cartografia_local(malla, estaticas, carpeta_osm):
-    """Cobertura porcentual y geometría vial en coordenadas de la malla del visor."""
-    verde = sum(estaticas["lc_" + clase] for clase in CLASES_VERDES)
-    porcentaje = np.full(malla.forma, 255, dtype=np.uint8)
-    validos = np.isfinite(verde)
-    porcentaje[validos] = np.rint(100 * np.clip(verde[validos], 0, 1)).astype(np.uint8)
+def cartografia_local(malla, carpeta_osm):
+    """Geometría vial en coordenadas de la malla del visor."""
 
     def respuestas():
         for archivo in sorted(carpeta_osm.glob("caminos_*.json.gz")):
@@ -126,7 +120,7 @@ def cartografia_local(malla, estaticas, carpeta_osm):
         distintos = puntos[np.r_[True, np.any(np.diff(puntos, axis=0) != 0, axis=1)]]
         if len(distintos) > 1:
             carreteras.append(distintos.ravel().tolist())
-    return {"raster_vegetacion": png_b64(porcentaje), "carreteras": carreteras}
+    return {"carreteras": carreteras}
 
 
 def inventario_variables(grupos, modelo):
@@ -184,16 +178,34 @@ def mapa_cobertura_anual(ruta, malla, anios):
         return {}
     capa = capas.cargar(ruta, malla)
     clases = ("bosque", "natural", "pasto", "agricultura", "mosaico", "no_vegetado", "agua")
-    mapas = {}
+    mapas, vegetacion = {}, {}
     for anio in sorted({max((a for a in capa.anios if a <= y), default=0) for y in anios} - {0}):
         fracciones = np.stack([capa.anual(clase, anio) for clase in clases])
         validas = np.isfinite(fracciones).all(axis=0) & (fracciones.sum(axis=0) > 0)
         codigo = np.where(fracciones.max(axis=0) > .5, fracciones.argmax(axis=0), len(clases))
         mapas[str(anio)] = png_b64(np.where(validas, codigo, 255).astype(np.uint8))
-    return mapas
+        natural = fracciones[0] + fracciones[1]
+        porcentaje = np.full(malla.forma, 255, dtype=np.uint8)
+        porcentaje[validas] = np.rint(100 * np.clip(natural[validas], 0, 1)).astype(np.uint8)
+        vegetacion[str(anio)] = png_b64(porcentaje)
+    return {"cobertura_anual": mapas, "vegetacion_anual": vegetacion}
 
 
-def contexto_prioridades(series, malla, estaticas, caminos):
+def mapa_urbano_anual(ruta, malla):
+    if not ruta.is_file():
+        return {}
+    capa = capas.cargar(ruta, malla)
+    salida = {}
+    for anio in capa.anios:
+        fraccion = capa.anual("urbano", anio)
+        porcentaje = np.full(malla.forma, 255, dtype=np.uint8)
+        validas = np.isfinite(fraccion)
+        porcentaje[validas] = np.rint(100 * np.clip(fraccion[validas], 0, 1)).astype(np.uint8)
+        salida[str(anio)] = png_b64(porcentaje)
+    return salida
+
+
+def contexto_prioridades(series, malla, caminos):
     """Consulta las capas en la celda de cada prioridad sin modificar sus probabilidades."""
     coordenadas = {(p[0], p[1]) for semanas in series.values() for semana in semanas for p in semana["top"]}
     if not coordenadas:
@@ -202,17 +214,30 @@ def contexto_prioridades(series, malla, estaticas, caminos):
     ids = malla.id_celda(lon, lat)
     if np.any(ids < 0):
         raise ValueError("Hay prioridades fuera de la malla del visor")
-    vegetacion = sum(estaticas["lc_" + clase].ravel()[ids]
-                     for clase in CLASES_VERDES)
-    urbano = estaticas["lc_urbano"].ravel()[ids]
     distancia = (caminos.estatica("dist_via_km").ravel()[ids] if caminos is not None
                  else np.full(len(ids), np.nan))
 
     def valor(numero):
         return round(float(numero), 4) if np.isfinite(numero) else None
 
-    return {int(celda): {"vegetacion": valor(v), "urbano": valor(u), "via_km": valor(km)}
-            for celda, v, u, km in zip(ids, vegetacion, urbano, distancia)}
+    return {int(celda): {"via_km": valor(km)}
+            for celda, km in zip(ids, distancia)}
+
+
+def cortes_locales(rutas):
+    """Última fecha con registros en cada archivo local de observaciones."""
+    series = {}
+    for sensor in ("noaa20", "snpp"):
+        archivos = sorted(rutas.focos_bajados.glob(f"viirs-{sensor}_*_Bolivia.csv"))
+        series["VIIRS " + sensor.upper()] = (archivos, "acq_date")
+    series["ERA5-Land"] = ([rutas.clima_era5], "fecha")
+    fechas = {}
+    for nombre, (archivos, columna) in series.items():
+        extremos = (pd.to_datetime(bloque[columna]).max() for archivo in archivos if archivo.is_file()
+                    for bloque in pd.read_csv(archivo, usecols=[columna], chunksize=200_000))
+        fecha = max((f for f in extremos if pd.notna(f)), default=None)
+        fechas[nombre] = fecha.date().isoformat() if fecha is not None else None
+    return fechas
 
 
 def opciones(argv=None):
@@ -236,11 +261,6 @@ def main(argv=None):
         print("  AVISO: las métricas de reports/tablas/evaluacion_resumen.json son de otra corrida (otra preparación, "
               "otros datos o un `evaluar` anterior): el panel «Qué tan bien acierta» y las frecuencias por clase del "
               "visor no corresponden a los mapas que muestra. Ejecute antes: python -m incendios evaluar")
-
-    # contexto para orientarse: zonas urbanas y agua (de WorldCover)
-    contexto = np.zeros(ctx.malla.forma, dtype=np.uint8)
-    contexto[np.nan_to_num(est["lc_urbano"]) >= 0.4] = 1
-    contexto[np.nan_to_num(est["lc_agua"]) >= 0.5] = 2
 
     series = {}
     # 1) años de prueba: predicciones ya calculadas con modelos que no vieron esos años
@@ -296,14 +316,16 @@ def main(argv=None):
     ruta_vias = ctx.rutas.capas / "caminos.npz"
     caminos = capas.cargar(ruta_vias, m) if ruta_vias.exists() else None
     datos = {
-        **cartografia_local(m, est, ctx.rutas.capas / "osm"),
-        "cobertura_anual": mapa_cobertura_anual(ctx.rutas.capas / "cobertura.npz", m,
+        **cartografia_local(m, ctx.rutas.capas / "osm"),
+        **mapa_cobertura_anual(ctx.rutas.capas / "cobertura.npz", m,
                                              {e["anio"] for semanas in series.values() for e in semanas}),
+        "urbano_anual": mapa_urbano_anual(ctx.rutas.capas / "visor" / "urbano.npz", m),
         "medidas": medidas_territorio(ctx, est, caminos, series),
         "variables_despliegue": {modo: inventario_variables(ctx.constructor.grupos(modo), ajuste)
                                 for modo, ajuste in (("operativo", modelo_op), ("estacional", modelo))},
-        "territorio": contexto_prioridades(series, m, est, caminos),
+        "territorio": contexto_prioridades(series, m, caminos),
         "evaluacion_vigente": evaluacion_vigente,
+        "cortes_locales": cortes_locales(ctx.rutas),
         "fecha_vias": caminos.meta.get("bajado") if caminos else None,
         "generado": str(date.today()),
         "malla": {"oeste": m.oeste, "norte": m.norte, "celda": m.celda, "ncols": m.ncols, "nfilas": m.nfilas},
@@ -311,7 +333,6 @@ def main(argv=None):
         "municipios": ctx.municipios,
         "provincia_de_municipio": ctx.provincia_de_municipio,
         "raster_municipio": png_b64(a_rejilla(ctx, ctx.municipio_id.astype(np.uint8))),
-        "raster_contexto": png_b64(contexto),
         "contorno_municipios": contornos(municipios_gj, m),
         "contorno_departamento": contornos(limite_gj, m),
         "series": series,

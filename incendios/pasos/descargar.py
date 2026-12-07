@@ -258,6 +258,11 @@ def descargar_capas(rutas, malla, cred, autenticar=False):
         try:
             ruta = capas_ee.descargar(nombre, malla, carpeta, cliente, verboso=True)
             c = capas.cargar(ruta, malla)
+            if nombre == "cobertura":
+                destino = carpeta / "visor" / "urbano.npz"
+                anios = [a for a in c.anios if a >= config.ANIOS_PRUEBA[0]]
+                if anios and (not destino.exists() or capas.cargar(destino, malla).anios != anios):
+                    cliente.urbano_cartografico(malla, anios, destino)
             print(f"  {nombre}: {c.anios[0]}–{c.anios[-1]}  -> {ruta}")
         except Exception as error:  # noqa: BLE001 - que una capa que falle no impida las demás
             todo_bien = False

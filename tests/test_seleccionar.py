@@ -44,11 +44,31 @@ def test_contexto_territorial_conserva_faltantes_y_usa_la_celda_de_cada_priorida
     from incendios.capas import Capa
     malla = Malla(0, 1, 0.5, 2, 1)
     series = {"operativo": [{"top": [[.75, .75, .02, 0], [.75, .25, .01, 0]]}]}
-    capas = {"lc_" + c: np.zeros(malla.forma) for c in ("arbol", "arbusto", "pasto", "cultivo", "humedal")}
-    capas["lc_pasto"][0] = [.3, np.nan]
-    capas["lc_urbano"] = np.array([[.6, 0.]])
     vias = Capa("caminos", [], {}, {"dist_via_km": np.array([[0., 1.2]])}, {})
-    resultado = contexto_prioridades(series, malla, capas, vias)
-    assert resultado[0] == {"vegetacion": .3, "urbano": .6, "via_km": 0.}
-    assert resultado[1] == {"vegetacion": None, "urbano": 0., "via_km": 1.2}
-    assert contexto_prioridades(series, malla, capas, None)[0]["via_km"] is None
+    resultado = contexto_prioridades(series, malla, vias)
+    assert resultado[0] == {"via_km": 0.}
+    assert resultado[1] == {"via_km": 1.2}
+    assert contexto_prioridades(series, malla, None)[0]["via_km"] is None
+
+def test_cobertura_urbana_y_natural_segun_anio(tmp_path):
+    import base64
+    import io
+    from PIL import Image
+    from incendios import capas
+    from incendios.malla import Malla
+    from incendios.pasos.visor import mapa_cobertura_anual, mapa_urbano_anual
+
+    malla = Malla(0, 1, .5, 2, 1)
+    bosque = np.array([[[.2, np.nan]], [[.6, np.nan]]])
+    clases = {k: np.zeros_like(bosque) for k in ("pasto", "agricultura", "mosaico", "no_vegetado", "agua")}
+    clases.update(bosque=bosque, natural=np.full_like(bosque, .1))
+    ruta = tmp_path / "capa.npz"
+    capas.guardar(ruta, "cobertura", malla, [2024, 2025], clases, {})
+    mapas = mapa_cobertura_anual(ruta, malla, [2023, 2024, 2027])
+    def pixeles(datos):
+        return np.asarray(Image.open(io.BytesIO(base64.b64decode(datos)))).tolist()
+    assert set(mapas["vegetacion_anual"]) == {"2024", "2025"}
+    assert pixeles(mapas["vegetacion_anual"]["2024"]) == [[30, 255]]
+    assert pixeles(mapas["vegetacion_anual"]["2025"]) == [[70, 255]]
+    capas.guardar(ruta, "urbano", malla, [2024, 2025], {"urbano": bosque}, {})
+    assert pixeles(mapa_urbano_anual(ruta, malla)["2025"]) == [[60, 255]]

@@ -261,11 +261,11 @@ summary {cursor:pointer}.pie {font-size:.8rem}
   <section id="mapa-semanal" class="escena" aria-label="Mapa semanal">
    <div class="columna">
     <div class="mapa" id="marco">
-      <div class="capas-base"><label>Ver mapa de <select id="base-mapa"><option value="cobertura" selected>Cobertura del suelo · MapBiomas</option><option value="riesgo">Riesgo semanal</option><option value="vegetacion">Fracción vegetal · WorldCover 2021</option><option value="altitud">Altitud media</option><option value="pendiente">Pendiente media</option><option value="poblacion">Población relativa</option><option value="distancia">Distancia a una vía</option><option value="dias_secos">Días sin lluvia</option></select></label>
+      <div class="capas-base"><label>Ver mapa de <select id="base-mapa"><option value="cobertura" selected>Cobertura del suelo · MapBiomas</option><option value="riesgo">Riesgo semanal</option><option value="vegetacion">Vegetación natural · MapBiomas</option><option value="altitud">Altitud media</option><option value="pendiente">Pendiente media</option><option value="poblacion">Población relativa</option><option value="distancia">Distancia a una vía</option><option value="dias_secos">Días sin lluvia</option></select></label>
         <label><input type="checkbox" id="ver-carreteras" checked> Carreteras principales</label></div>
       <div class="superficie-mapa">
       <canvas id="mapa" role="img" aria-label="Mapa de riesgo de incendio del departamento de Cochabamba"></canvas>
-      <div class="titulo-semana"><b id="titulo-verde" hidden>Vegetación · WorldCover 2021</b><b id="t-semana"></b><small id="t-modo"></small></div>
+      <div class="titulo-semana"><b id="titulo-verde" hidden>Vegetación natural</b><b id="t-semana"></b><small id="t-modo"></small></div>
       <div class="zoom">
         <button type="button" class="boton" id="acercar" aria-label="Acercar">+</button>
         <button type="button" class="boton" id="alejar" aria-label="Alejar">&minus;</button>
@@ -274,12 +274,13 @@ summary {cursor:pointer}.pie {font-size:.8rem}
       <div class="escala" id="escala"><span></span><i></i></div>
       <div class="lectura" id="lectura" aria-live="polite"></div>
       </div>
-      <div class="clave-mapa"><span id="fuente-cobertura" hidden><a href="https://bolivia.mapbiomas.org/iniciativas-y-productos/cobertura-y-uso-del-suelo/">MapBiomas Bolivia</a> · referencia anual, agregada a la malla. </span><strong id="titulo-clave">Probabilidad semanal de detección por celda</strong>
-        <ul id="rangos-mapa"></ul><ul><li id="simbolo-urbano"><i class="urb"></i>Contorno urbano · WorldCover 2021</li>
+      <div class="clave-mapa"><span id="fuente-cobertura" hidden><a href="https://bolivia.mapbiomas.org/iniciativas-y-productos/cobertura-y-uso-del-suelo/">MapBiomas Bolivia</a> · referencia anual agregada a la malla. El año indica cuándo se observó el terreno. Una semana futura usa la última cobertura disponible. </span><strong id="titulo-clave">Probabilidad semanal de detección por celda</strong>
+        <ul id="rangos-mapa"></ul><ul><li id="simbolo-urbano"><i class="urb"></i>Contorno urbano · <span id="anio-urbano"></span></li>
         <li id="simbolo-via"><i class="via"></i>Carreteras principales · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></li><li id="simbolo-foco"><i class="obs"></i>Detección observada · VIIRS</li></ul></div>
     </div>
       <div class="caja"><h2>Territorio bajo el cursor o seleccionado</h2>
       <div id="datos-celda"></div>
+      <p id="cortes-locales"></p>
       <p>El relieve interviene en ambos modelos. Los días sin lluvia describen el clima antecedente del operativo; la humedad de la vegetación requeriría otra medición. WorldPop se muestra como indicador relativo de concentración de población; el valor está redondeado y no representa un censo de habitantes por celda. La cobertura y las vías sirven de contexto.</p></div>
       <div class="caja">
         <h2>Clases de riesgo</h2>
@@ -301,7 +302,7 @@ summary {cursor:pointer}.pie {font-size:.8rem}
       <section class="caja ficha">
         <h2>Terreno de la prioridad</h2>
         <div id="ficha" aria-live="polite"></div>
-        <p>WorldCover 2021. La vegetación incluye cultivos y humedales. La distancia se mide entre celdas en la malla de OpenStreetMap<span id="fecha-vias"></span>.</p>
+        <p>La vegetación natural suma bosque y otras formaciones naturales de la referencia anual de MapBiomas. El contorno delimita las celdas con al menos 40 % de superficie urbana cartografiada (porcentaje redondeado). La distancia se mide entre celdas en la malla de OpenStreetMap<span id="fecha-vias"></span>.</p>
         <p>Estas capas describen el lugar. El modelo desplegado excluye ambas y el origen del calor requiere verificación.</p>
       </section>
     </aside>
@@ -452,7 +453,7 @@ const D = /*__DATOS__*/;
       lista.append(dt,dd);
     }
     const cobertura=document.createElement("dt"), dato=document.createElement("dd");
-    cobertura.textContent="Vegetación · WorldCover 2021";
+    cobertura.textContent="Vegetación natural · "+anioSuelo;
     dato.textContent=!vegetacion || vegetacion[id]===255 ? "Sin dato" : vegetacion[id]+" %";
     lista.append(cobertura,dato); panel.append(lista);
   }
@@ -460,7 +461,7 @@ const D = /*__DATOS__*/;
   const clasesSuelo=["Bosque","Vegetación natural no boscosa","Pastura","Agricultura","Mosaico agropecuario","Suelo no vegetado","Agua","Mixta (sin mayoría)"];
   const coloresSuelo=["#206746","#8bbd70","#c5d78d","#edc467","#ce9d62","#b9b3ab","#5999c1","#d8d1bc"];
   const rgbSuelo=coloresSuelo.map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
-  let suelo, anioSuelo;
+  let suelo, anioSuelo, fraccionUrbana;
   let vegetacion, trazadoVial, recorteVial;
   function pintarRejilla() {
     const img = gf.createImageData(NC, NF), px = img.data, c = estado.clases;
@@ -480,8 +481,8 @@ const D = /*__DATOS__*/;
         }
       }
       if (clave==="cobertura") col=rgbSuelo[suelo?.[i]] || color.rgb["--map-out"];
-      if (clave==="riesgo" && k === 0 && verContexto && contexto) {
-        if (contexto[i] === 2) col = color.rgb["--water"];
+      if (clave==="riesgo" && k === 0 && verContexto) {
+        if (suelo?.[i] === 6) col = color.rgb["--water"];
       }
       px[4 * i] = col[0]; px[4 * i + 1] = col[1]; px[4 * i + 2] = col[2]; px[4 * i + 3] = 255;
     }
@@ -631,9 +632,9 @@ const D = /*__DATOS__*/;
     const k = estado.clases[id], fila = Math.floor(id / NC), col = id % NC;
     poner("Riesgo", CLASES[k] + " (" + rango(k) + ")");
     if (suelo) poner("MapBiomas "+anioSuelo,clasesSuelo[suelo[id]] || "Sin dato");
-    if (vegetacion) poner("Vegetación 2021", vegetacion[id] === 255 ? "Sin dato" : vegetacion[id]+" %");
+    if (vegetacion) poner("Vegetación natural "+anioSuelo, vegetacion[id] === 255 ? "Sin dato" : vegetacion[id]+" %");
     if (muni && muni[id] !== 255) poner("Municipio", nombre(D.municipios[muni[id]]) + ", prov. " + nombre(D.provincia_de_municipio[muni[id]]));
-    if (contexto?.[id] === 1) poner("Entorno", "urbano según WorldCover");
+    if (contexto?.[id] === 1) poner("Entorno", "urbano según MapBiomas "+anioSuelo);
     poner("Centro", (M.norte - (fila + 0.5) * M.celda).toFixed(4) + ", " + (M.oeste + (col + 0.5) * M.celda).toFixed(4), "mono");
     if (estado.obs && estado.obs.indexOf(id) >= 0) poner("Esa semana", "hubo foco observado");
   }
@@ -641,11 +642,11 @@ const D = /*__DATOS__*/;
     const ficha = $("ficha"); ficha.replaceChildren();
     if (!t) { ficha.textContent = "Sin prioridades disponibles."; return; }
     const id = Math.floor((M.norte-t[0])/M.celda)*NC + Math.floor((t[1]-M.oeste)/M.celda);
-    const datos = D.territorio?.[id] || {};
+    const datos = {...D.territorio?.[id], urbano: fraccionUrbana && fraccionUrbana[id]!==255 ? fraccionUrbana[id]/100 : null, vegetacion: vegetacion && vegetacion[id] !== 255 ? vegetacion[id]/100 : null};
     const titulo = document.createElement("h3");
     titulo.textContent = puesto + ". " + nombre(D.municipios[t[3]]) + " · celda " + id;
     ficha.append(titulo);
-    for (const [campo, etiqueta] of [["vegetacion","Vegetación"], ["urbano","Superficie construida"]]) {
+    for (const [campo, etiqueta] of [["vegetacion","Vegetación natural · "+anioSuelo], ["urbano","Área urbana · "+anioSuelo]]) {
       const banda = document.createElement("div"), valor = document.createElement("strong");
       banda.className = "banda"; banda.append(etiqueta);
       valor.textContent = Number.isFinite(datos[campo]) ? pct(datos[campo], 1) : "Sin dato";
@@ -729,10 +730,10 @@ const D = /*__DATOS__*/;
     const verde = verVegetacion();
     const clave=$("base-mapa").value, medida=medidas[clave];
     $("titulo-verde").hidden = !(verde || medida);
-    $("titulo-verde").textContent=medida ? tituloMedida(clave) : "Vegetación · WorldCover 2021";
-    $("titulo-clave").textContent = verde ? "Vegetación en la celda · WorldCover 2021 (incluye cultivos y humedales)" : "Probabilidad semanal de detección por celda";
+    $("titulo-verde").textContent=medida ? tituloMedida(clave) : "Vegetación natural · "+anioSuelo;
+    $("titulo-clave").textContent = verde ? "Superficie con vegetación natural · MapBiomas "+anioSuelo : "Probabilidad semanal de detección por celda";
     if(medida) $("titulo-clave").textContent=tituloMedida(clave)+" ("+medida.unidad+")";
-    $("fuente-cobertura").hidden=clave!=="cobertura";
+    $("fuente-cobertura").hidden=clave!=="cobertura" && !verde;
     if(clave==="cobertura") {
       $("titulo-verde").hidden=false;
       $("titulo-verde").textContent="Cobertura del suelo · "+anioSuelo;
@@ -798,11 +799,23 @@ const D = /*__DATOS__*/;
     const serie = serieActual(), k = estado.k;
     const e=semanaActual();
     const referencia=Math.max(...Object.keys(D.cobertura_anual || {}).map(Number).filter(a=>a<=e.anio));
-    const [clases,poblacion,secos,cobertura] = await Promise.all([clasesDe(serie,k),
+    const [clases,poblacion,secos,cobertura,natural,urbana] = await Promise.all([clasesDe(serie,k),
       decodificada(D.medidas?.poblacion?.[e.anio]),decodificada(estado.modo==="operativo" && D.medidas?.dias_secos?.[e.ini]),
-      Number.isFinite(referencia) ? decodificar(D.cobertura_anual[referencia]) : null]);
+      Number.isFinite(referencia) ? decodificar(D.cobertura_anual[referencia]) : null,
+      D.vegetacion_anual?.[referencia] ? decodificar(D.vegetacion_anual[referencia]) : null,
+      D.urbano_anual?.[referencia] ? decodificar(D.urbano_anual[referencia]) : null]);
     if (serie !== serieActual() || k !== estado.k) return;       // ya se pidió otra semana
-    anioSuelo=referencia; suelo=cobertura;
+    anioSuelo=Number.isFinite(referencia) ? referencia : "sin dato"; suelo=cobertura; vegetacion=natural;
+    if (urbana !== fraccionUrbana) {
+      fraccionUrbana=urbana;
+      contexto=urbana?.map(v=>v!==255 && v>=40 ? 1 : 0);
+      bordeCiudad=contexto ? bordeUrbano(contexto) : null;
+    }
+    $("anio-urbano").textContent=urbana ? "MapBiomas "+anioSuelo : "sin dato";
+    const opcionNatural=$("base-mapa").querySelector('[value="vegetacion"]');
+    opcionNatural.disabled=!natural;
+    opcionNatural.textContent="Vegetación natural · "+anioSuelo;
+    if (!natural && opcionNatural.selected) $("base-mapa").value="riesgo";
     const opcion=$("base-mapa").querySelector('[value="cobertura"]');
     opcion.disabled=!suelo; opcion.textContent=suelo ? "Cobertura del suelo · "+anioSuelo : "Cobertura anual sin dato";
     if(!suelo && opcion.selected) $("base-mapa").value="riesgo";
@@ -1012,15 +1025,13 @@ const D = /*__DATOS__*/;
   // ---------- arranque
   (async function () {
     leerColores();
-    [muni, contexto] = await Promise.all([decodificar(D.raster_municipio), decodificar(D.raster_contexto)]);
+    $("cortes-locales").textContent="Últimas fechas con registros en los archivos locales: "+Object.entries(D.cortes_locales || {}).map(([k,v])=>k+" "+(v || "sin dato")).join(" · ")+". Las fechas de los focos corresponden a los archivos de Bolivia.";
+    muni = await decodificar(D.raster_municipio);
     for (const clave of ["altitud","pendiente","distancia"]) escalas[clave]=await decodificada(D.medidas?.[clave]);
-    if (D.raster_vegetacion) vegetacion=await decodificar(D.raster_vegetacion);
-    $("base-mapa").querySelector('[value="vegetacion"]').disabled = !vegetacion;
     trazadoVial = caminoDeLineas(D.carreteras || []);
     recorteVial = caminoDeLineas(D.contorno_departamento.flat(),true);
     $("ver-carreteras").checked = !!D.carreteras?.length;
     $("ver-carreteras").disabled = !D.carreteras?.length;
-    bordeCiudad = bordeUrbano(contexto);
     const sx = new Float64Array(D.municipios.length), sy = new Float64Array(D.municipios.length), n = new Float64Array(D.municipios.length);
     for (let i = 0; i < muni.length; i++) if (muni[i] !== 255) { sx[muni[i]] += i % NC; sy[muni[i]] += Math.floor(i / NC); n[muni[i]]++; }
     centros = D.municipios.map((m, i) => ({ n: nombre(m), x: sx[i] / n[i] + 0.5, y: sy[i] / n[i] + 0.5 })).filter((c) => isFinite(c.x));

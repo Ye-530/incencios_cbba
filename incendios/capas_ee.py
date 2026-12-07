@@ -233,6 +233,22 @@ class ClienteEE:
             return self._a_malla(img.unmask(0), malla, ee.Reducer.sum())   # suma: personas por celda; unmask(0): sin población = 0
         raise KeyError(nombre)
 
+    def urbano_cartografico(self, malla, anios, destino):
+        """Guarda la fracción urbana de MapBiomas para el visor, en la malla local."""
+        activo = "projects/mapbiomas-public/assets/bolivia/lulc/collection4/mapbiomas_bolivia_collection4_coverage_v1"
+        imagen = self.ee.Image(activo)
+        anios = sorted(set(anios))
+        fracciones = []
+        for anio in anios:
+            clase = imagen.select(f"classification_{anio}")
+            observada = clase.updateMask(clase.gt(0).And(clase.neq(NO_OBSERVADO)))
+            urbano = self._a_malla(observada.eq(24), malla, self.ee.Reducer.mean()).rename("urbano")
+            respuesta = self.ee.data.computePixels({"expression": urbano, "fileFormat": "NUMPY_NDARRAY",
+                                                    "grid": grilla(malla)})
+            fracciones.append(a_diccionario(respuesta, ["urbano"])["urbano"])
+        capas.guardar(destino, "urbano", malla, anios, {"urbano": np.stack(fracciones)}, {},
+                      {"activo": activo, "clase": 24})
+
     def pixeles(self, nombre, bandas, malla):
         ee = self.ee
         imagen = ee.Image.cat([self._imagen(nombre, b, malla).rename(b) for b in bandas])

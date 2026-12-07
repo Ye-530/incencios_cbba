@@ -75,7 +75,9 @@ def bajar(url, destino=None, intentos=3, espera=5, timeout=180, datos=None):
             return contenido
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             if intento == intentos:
-                raise RuntimeError(f"No se pudo descargar {url}: {error}") from error
+                proveedor = urllib.parse.urlsplit(url).hostname
+                causa = f"HTTP {error.code}" if isinstance(error, urllib.error.HTTPError) else type(error).__name__
+                raise RuntimeError(f"No se pudo descargar desde {proveedor} ({causa}).") from None
             time.sleep(espera * intento)
 
 
@@ -340,25 +342,44 @@ def serie_firms(clave, disponible, prefijo, desde, hasta):
 
 
 def completar_archivo_focos(destino, clave, disponible, prefijo, desde, hasta):
-    """Agrega al CSV anual lo que le falta (repasa los dos últimos días, que el NRT completa)."""
-    previo = pd.read_csv(destino) if destino.exists() else None
-    if previo is not None and len(previo):
-        ultimo = pd.to_datetime(previo["acq_date"]).max().date()
-        if ultimo >= hasta:
-            return 0
-        desde = max(desde, ultimo - timedelta(days=2))
-    nuevo = serie_firms(clave, disponible, prefijo, desde, hasta)
-    if nuevo.empty:
+    """Actualiza días recientes y sustituye observaciones provisionales ya cubiertas por SP."""
+    previo = pd.read_csv(destino) if destino.exists() else pd.DataFrame()
+    partes = []
+    reemplazar = set()
+    inicio_reciente = desde
+    if not previo.empty:
+        fechas = pd.to_datetime(previo["acq_date"]).dt.date
+        ultimo = fechas.max()
+        inicio_reciente = max(desde, ultimo - timedelta(days=2)) if ultimo < hasta else None
+        sp = f"{prefijo}_SP"
+        if sp in disponible and "version" in previo:
+            inicio_sp, fin_sp = (pd.Timestamp(d).date() for d in disponible[sp])
+            provisional = previo["version"].astype(str).str.upper().str.endswith(("NRT", "URT", "RT"))
+            pendientes = fechas[provisional & fechas.between(max(inicio_sp, desde), min(fin_sp, hasta))]
+            if not pendientes.empty:
+                inicio, fin = pendientes.min(), pendientes.max()
+                estandar = bajar_periodo(clave, sp, inicio, fin)
+                if not estandar.empty:
+                    if "type" not in estandar or estandar["type"].isna().any():
+                        raise ValueError("El producto estándar de FIRMS llegó sin clasificación de fuente.")
+                    partes.append(estandar)
+                reemplazar.update(previo.loc[fechas.between(inicio, fin), "acq_date"])
+                if inicio_reciente is not None:
+                    inicio_reciente = max(inicio_reciente, fin + timedelta(days=1))
+    if inicio_reciente is not None and inicio_reciente <= hasta:
+        reciente = serie_firms(clave, disponible, prefijo, inicio_reciente, hasta)
+        if not reciente.empty:
+            partes.append(reciente)
+            reemplazar.update(reciente["acq_date"])
+    if not partes and not reemplazar:
         return 0
-    if previo is not None:
-        # Sustituir solo los días efectivamente recibidos en el repaso.
-        previo = previo[~previo["acq_date"].isin(nuevo["acq_date"])]
-    tabla = pd.concat([p for p in (previo, nuevo) if p is not None and len(p)] or [nuevo], ignore_index=True)
-    tabla = tabla.reindex(columns=COLUMNAS_FOCOS).drop_duplicates()
+    conservado = previo if previo.empty else previo[~previo["acq_date"].isin(reemplazar)]
+    tabla = pd.concat([conservado, *partes], ignore_index=True).reindex(columns=COLUMNAS_FOCOS)
+    tabla = tabla.drop_duplicates().sort_values(["acq_date", "acq_time"], kind="stable")
     temporal = destino.with_name(destino.name + ".parcial")
     tabla.to_csv(temporal, index=False)
     temporal.replace(destino)
-    return len(nuevo)
+    return sum(len(parte) for parte in partes)
 
 
 def descargar_focos(rutas, clave, historico=False, hoy=None):
@@ -379,7 +400,7 @@ def descargar_focos(rutas, clave, historico=False, hoy=None):
         if hasta < desde:
             continue
         nuevas = completar_archivo_focos(destino, clave, disponible, prefijo, desde, hasta)
-        print(f"  {destino.name}: {nuevas:,} detecciones nuevas")
+        print(f"  {destino.name}: {nuevas:,} detecciones recibidas (incluye revisiones)")
     return True
 
 

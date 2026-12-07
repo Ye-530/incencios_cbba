@@ -163,7 +163,7 @@ def test_cargar_solo_modelos_puntuados_e_impedir_lectura_incompleta(tmp_path):
     import pytest
     from incendios.evaluacion import cargar_predicciones
     for nombre in ("y", "y_tol", "nuevo", "semanas", "pred_actual", "pred_anterior"):
-        np.save(tmp_path / nombre, np.zeros(1))
+        np.save(tmp_path / nombre, np.zeros(1 if nombre == "semanas" else (1, 1)))
     (tmp_path / "modelos_puntuados.json").write_text('["actual"]', encoding="utf-8")
     assert set(cargar_predicciones(tmp_path)["pred"]) == {"actual"}
     (tmp_path / "puntuacion_en_curso").touch()

@@ -135,3 +135,36 @@ def test_respuesta_vacia_conserva_el_archivo_de_focos(tmp_path, monkeypatch):
     monkeypatch.setattr(dd, "serie_firms", lambda *args: pd.DataFrame(columns=dd.COLUMNAS_FOCOS))
     assert dd.completar_archivo_focos(destino, "k", {}, "VIIRS_NOAA20", date(2026, 1, 1), date(2026, 11, 11)) == 0
     assert destino.read_bytes() == anterior
+
+
+def test_error_firms_no_divulga_la_clave(monkeypatch):
+    import traceback
+    import urllib.error
+    import pytest
+
+    url = "https://firms.modaps.eosdis.nasa.gov/api/area/csv/CLAVE_DE_PRUEBA/ALL"
+    def fallar(*args, **kwargs):
+        raise urllib.error.URLError(url)
+    monkeypatch.setattr(dd.urllib.request, "urlopen", fallar)
+    with pytest.raises(RuntimeError, match="firms.modaps.eosdis.nasa.gov") as error:
+        dd.bajar(url, intentos=1)
+    assert "CLAVE_DE_PRUEBA" not in "".join(traceback.format_exception(error.value))
+
+
+def test_firms_sustituye_provisionales_aunque_ya_llego_al_corte(tmp_path, monkeypatch):
+    destino = tmp_path / "anual.csv"
+    dias = ["2026-08-31", "2026-09-01", "2026-11-01"]
+    pd.DataFrame({"acq_date": dias, "acq_time": 900, "type": 0, "version": "2.0NRT"}).to_csv(destino, index=False)
+    consultas = []
+    def estandar(clave, producto, inicio, fin):
+        consultas.append((producto, inicio, fin))
+        return pd.DataFrame({"acq_date": dias[:1], "acq_time": 900, "type": 2, "version": "2"})
+    monkeypatch.setattr(dd, "bajar_periodo", estandar)
+    disponible = {"VIIRS_SNPP_SP": ("2012-01-01", dias[1])}
+    args = (destino, "k", disponible, "VIIRS_SNPP", date(2026, 1, 1), date(2026, 11, 1))
+    assert dd.completar_archivo_focos(*args) == 1
+    nuevo = pd.read_csv(destino)
+    assert nuevo.acq_date.tolist() == [dias[0], dias[2]]
+    assert nuevo.type.tolist() == [2, 0]
+    assert dd.completar_archivo_focos(*args) == 0
+    assert consultas == [("VIIRS_SNPP_SP", date(2026, 8, 31), date(2026, 9, 1))]

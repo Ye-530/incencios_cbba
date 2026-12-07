@@ -23,3 +23,6 @@ credenciales.json
 salidas/
 .revision_temporal/
 .ipynb_checkpoints/
+
+# Caché derivada de las teselas de relieve y cobertura
+/data/interim/estaticas.npz

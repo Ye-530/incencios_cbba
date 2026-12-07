@@ -1044,11 +1044,15 @@
  "cobertura": [
   {
    "capa": "Relieve (Copernicus DEM 30 m)",
-   "area_cubierta_pct": 100.0,
+   "celdas_con_dato": 185069,
+   "celdas_sin_dato": 3,
+   "area_cubierta_pct": 99.9984,
    "focos_cubiertos_pct": 100.0
   },
   {
    "capa": "Cobertura de suelo (ESA WorldCover 10 m)",
+   "celdas_con_dato": 185072,
+   "celdas_sin_dato": 0,
    "area_cubierta_pct": 100.0,
    "focos_cubiertos_pct": 100.0
   }

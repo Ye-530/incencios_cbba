@@ -1,0 +1,60 @@
+{
+ "revision": "9fd47f59e56a35ced8cc13190f769144d64c7a49",
+ "insumos_entrenamiento": {
+  "hasta_exclusivo": "2025-12-29",
+  "clima": "29faca1e4a816ed3879a01c7aebc5aed9ac388d11d30acb925bd0d56de677d4d",
+  "focos": "6e10cdcbe62baf376549241955869ab64721d1067b7608de675a3de2ee530c58",
+  "conteo_nacional": "127cfca4cfb6245b8f6dcf6387f177c1060feaa35254c84e4c3033a7a6350aae",
+  "teselas": {
+   "ESA_WorldCover_10m_2021_v200_S18W066_Map.tif": "5122209ed25cd8584fb7bea164631519d92b660daac5968e42b7ec9a24dd060c",
+   "ESA_WorldCover_10m_2021_v200_S18W069_Map.tif": "71dc3d1ef9b2365c30e0f78b43bd4f609fa778c1417f7462b99149f249381db4",
+   "ESA_WorldCover_10m_2021_v200_S21W066_Map.tif": "1273b8df572fc93b22cd56601c0b2bf27f7a5dc8658d19cf7f64d760df00810d",
+   "ESA_WorldCover_10m_2021_v200_S21W069_Map.tif": "bdbbfa2ff791bd4a778960f3b944533ee754072ae38ef8dfcbf28e9559bb4426",
+   "Copernicus_DSM_COG_10_S16_00_W065_00_DEM.tif": "a87493537c90eb1cd09a0827cc855b0407eb6ad501ea8a9f1c5a4206cafbdc5b",
+   "Copernicus_DSM_COG_10_S16_00_W066_00_DEM.tif": "98a81e10172f33259bf3ffca38cf24e1334ac1849da50b36ca32ed2e7381c17c",
+   "Copernicus_DSM_COG_10_S16_00_W067_00_DEM.tif": "67b5dda3157c2d82443b5f7071d7f95c26b6d08efb9913d17fb915df36db7c12",
+   "Copernicus_DSM_COG_10_S17_00_W065_00_DEM.tif": "1c79d871644efdf5e32ab23e8793de1695e7cc3d52f9d00f629f551f706a75a7",
+   "Copernicus_DSM_COG_10_S17_00_W066_00_DEM.tif": "881f2821df74651e1c57919cd77f03830603e72b7cdc66f73db3d786cb423d70",
+   "Copernicus_DSM_COG_10_S17_00_W067_00_DEM.tif": "2206c6e4b06d899c42e28e7b44db7567ed7cde66f6c01278b767a77a64ee9794",
+   "Copernicus_DSM_COG_10_S18_00_W065_00_DEM.tif": "800c205737ec112568d7c59ef03748b1d03a043f3f20c64f6538b121debece05",
+   "Copernicus_DSM_COG_10_S18_00_W066_00_DEM.tif": "29b624f1ba8f5602a6eab352f82c6adfb66f512c74635f1d237eb848f51e0022",
+   "Copernicus_DSM_COG_10_S18_00_W067_00_DEM.tif": "4c4c6ada2bdcb04f5720eae8e05e054d13a129d35aee2613f01df31a01a11f52",
+   "Copernicus_DSM_COG_10_S19_00_W065_00_DEM.tif": "b204e465ab683894f90073062ae52c8d7911326fd6f914ebc0b346982c6b8d82",
+   "Copernicus_DSM_COG_10_S19_00_W066_00_DEM.tif": "919b059d3c67388520979a161f7763df048b2d5fa22b9d9710dff41d541c9fef",
+   "Copernicus_DSM_COG_10_S19_00_W067_00_DEM.tif": "51814cca7ce77d30ed9df44f9abe2856be25c2ecad7ef2422812c2d4573ebbfd"
+  },
+  "capas_y_limites": {
+   "cochabamba_limite.geojson": "c86fcd907fdbe73e8e5d012293cd5659b30b964616f923decec32712b2f0d74c",
+   "cochabamba_municipios.geojson": "47bca9c20e4fbe8e0227d50f7b6f120ba89c04b50beea94cbd3c355004b3c16c",
+   "cochabamba_provincias.geojson": "24f197446fdb2215c73db11f5c52ed26da651dfc0560f9b8ffabc340b0bab006",
+   "caminos.npz": "9a565b142fe47f5684d2fc1f930b881f36b187b3125ca47b2294b9164a01e579",
+   "cobertura.npz": "049a44977321dfdd47055ef476069634967efb92abcda6d016057144fd2f58fb",
+   "perdida_bosque.npz": "d62c1ba1598ecb6da88f872b346eb89ec86a20dc28e95a34554eb113b7ae09ba",
+   "poblacion.npz": "d7264bf694d9fcd9f9b079ff85a33333de354834f22433f056d3a871b0f8cd1d",
+   "quemas.npz": "f4effd07a7db3a7e2084864d5a2ed49a2cd75766c83ca74dd8bb78badcca496f"
+  }
+ },
+ "archivos": {
+  "ablacion/sin_clima_antecedente.joblib": "63bde7a79d5b3b085d8d93ca779bd7c19978f74638ea2faf6e0d0d15158fa89a",
+  "ablacion/sin_clima_normal.joblib": "80e977e5ee4f7ddc8417e4909aa87f8b01e267f62f6f5eba3c60d6542ea14d71",
+  "ablacion/sin_epoca.joblib": "0f768c13e425cd638d24a11129e387ddbb6a71c9c5d0f0480220e44d1c02f806",
+  "ablacion/sin_fuego_dias.joblib": "3f3c89412ada3c4017ddcca9df582a25a8fe96a52aaeac5576cbcd5658c48cef",
+  "ablacion/sin_fuego_reciente.joblib": "27e2bc95233d9a051ee570206927ddd2149aafaef08c0aed1790677280e31975",
+  "ablacion/sin_historial.joblib": "94db189fbfad658b29b497cba5fee9bc363570640849464a29c49b3c99245845",
+  "ablacion/sin_terreno.joblib": "d75e0feac8ae720becd5668a6dd9e5125a86861ca41ad77be9dbe7302d884808",
+  "despliegue/final_estacional.joblib": "abdd3bc3e824f6abb6650e5b42b7a4073e33d1cdc62c2074aececd98003e1c1b",
+  "despliegue/final_operativo.joblib": "669a3c4cdc055ab0e5fc6ced6bd7737ae4e56aa20051211c824747ceeac29c81",
+  "prueba/bosque_estacional.joblib": "b341077f4b69061463fc9dea9b849f862d4d4197f6e4d8ecd9bf61d73aa7436b",
+  "prueba/bosque_operativo.joblib": "3d8d0cbb350593a6fca143d98e042defa8c0497e6decfddad5da7eb6c664f7b0",
+  "prueba/gbm_estacional.joblib": "627cf346124fd984752fc9e58c9fe3ededd1f30a78cd1fc80d75a3916daf5b98",
+  "prueba/gbm_operativo.joblib": "ec78963b73dea271372bb92e452e592574681779c0e29e2d05615b25c91255d6",
+  "prueba/provincia.joblib": "56e5a14ca7e9544d58c9462f0fe979713f83a4e396501c159d0f9030f8b6d479",
+  "validacion/bosque_estacional.joblib": "f18db7b0e9c481780b4c60751083211e6c3a8600de2c098cb04e5cb2382b5244",
+  "validacion/bosque_operativo.joblib": "d15f276488e57f9ccfdf3f5f294b907fcd9a978fa8372224626d932f004ce39b",
+  "validacion/gbm_estacional.joblib": "4e9edf0ea3708970ba6ecf8ec23aa4f9e09d0a7b11af7ca288b62847d427670a",
+  "validacion/gbm_operativo.joblib": "1efa4d6b024b5373f977aba34dcf206b6c92de2ec4bacdfe7875138e3efc2caf",
+  "validacion/logistica_estacional.joblib": "5470bbe83818cd9c7b6da13ed381dedc9fc02c85810ca273ce0690ea706250f0",
+  "validacion/logistica_operativo.joblib": "8ac7e1e755592ea00c6c04dfe4942d669a805491e6e11c9a2cb6c50d04ed9539",
+  "validacion/provincia.joblib": "bc5cba515c756c43a771e2b838dc6839d5886399a1409cb5c10de7514ef8eef1"
+ }
+}

@@ -119,7 +119,7 @@ def modelos_finales_desactualizados(ctx):
             continue
         exigir_contenido(ruta)
         try:
-            modelo = joblib.load(ruta)
+            modelo = modelos.cargar_ajuste(ruta)
         except Exception:  # noqa: BLE001 - un modelo que no abre también hay que rehacerlo
             return True
         if modelos.variables_cambiaron(modelo, ctx):
@@ -153,7 +153,7 @@ def entrenar_o_cargar(ruta, rehacer, fabrica, vigente=None):
     `vigente(modelo)` diga que es de otra preparación u otras exclusiones."""
     if ruta.exists() and not rehacer:
         exigir_contenido(ruta)
-        modelo = joblib.load(ruta)
+        modelo = modelos.cargar_ajuste(ruta)
         if vigente is None or vigente(modelo):
             return modelo, False
         print(f"  {ruta.stem}: el guardado es de otra preparación o de otras variables; se reentrena")

@@ -1,4 +1,7 @@
 """Modelos de riesgo: fábrica de estimadores, entrenamiento sobre la muestra y línea base por provincia."""
+import json
+
+import joblib
 import numpy as np
 from sklearn.base import BaseEstimator, ClassifierMixin, TransformerMixin
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
@@ -10,8 +13,22 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from . import config
+from .rutas import sha256_archivo
 from .flujo import columnas_de, matriz_provincia
 from .muestreo import corregir_prior
+
+def cargar_ajuste(ruta):
+    """Reconoce los modelos publicados antes de añadir las firmas de insumos al ajuste."""
+    modelo = joblib.load(ruta)
+    huella = (getattr(modelo, "info", None) or {}).get("huella")
+    registro = ruta.parent.parent / "metadatos" / "insumos_publicados.json"
+    if huella and "insumos_entrenamiento" not in huella and registro.is_file():
+        publicado = json.loads(registro.read_text(encoding="utf-8"))
+        esperado = publicado["archivos"].get(f"{ruta.parent.name}/{ruta.name}")
+        if esperado and sha256_archivo(ruta) == esperado:
+            modelo.info["huella"] = dict(huella, insumos_entrenamiento=publicado["insumos_entrenamiento"])
+    return modelo
+
 
 NOMBRES = ("logistica", "bosque", "gbm")
 

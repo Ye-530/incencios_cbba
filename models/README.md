@@ -14,7 +14,8 @@
 ### Cómo leer los metadatos
 
 - [Selección](metadatos/seleccion.json) registra la variante elegida, las variables excluidas y el número de iteraciones por modo. La lista de búsqueda queda vacía si en esa corrida se usó una configuración predeterminada.
-- [Huella](metadatos/huella.json) describe las fuentes, capas y variables que el programa compara para decidir si corresponde reentrenar. Es un registro de configuración, con alcance limitado a los campos guardados.
+- [Huella](metadatos/huella.json) describe las fuentes, capas y variables que el programa compara para decidir si corresponde reentrenar. Incluye firmas del contenido del clima y de los focos anteriores al corte ISO, además de las capas, límites y teselas usados. Los datos recientes de una semana posterior pueden actualizar el pronóstico sin modificar la tabla histórica.
+- [Insumos publicados](metadatos/insumos_publicados.json) vincula los modelos de la corrida archivada con estas firmas. Se utiliza únicamente si los bytes del modelo coinciden con su SHA-256 publicado. Los ajustes nuevos guardan sus firmas directamente.
 - [Versiones](metadatos/versiones.json) registra Python y las bibliotecas usadas para guardar los modelos. Sirve para diagnosticar incompatibilidades al abrirlos en otro entorno.
 
 ### Qué significan los nombres

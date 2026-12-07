@@ -502,6 +502,40 @@
   },
   "huella": {
    "clima": "clima_era5land_diario.csv.gz",
+   "insumos_entrenamiento": {
+    "hasta_exclusivo": "2025-12-29",
+    "clima": "29faca1e4a816ed3879a01c7aebc5aed9ac388d11d30acb925bd0d56de677d4d",
+    "focos": "6e10cdcbe62baf376549241955869ab64721d1067b7608de675a3de2ee530c58",
+    "conteo_nacional": "127cfca4cfb6245b8f6dcf6387f177c1060feaa35254c84e4c3033a7a6350aae",
+    "teselas": {
+     "ESA_WorldCover_10m_2021_v200_S18W066_Map.tif": "5122209ed25cd8584fb7bea164631519d92b660daac5968e42b7ec9a24dd060c",
+     "ESA_WorldCover_10m_2021_v200_S18W069_Map.tif": "71dc3d1ef9b2365c30e0f78b43bd4f609fa778c1417f7462b99149f249381db4",
+     "ESA_WorldCover_10m_2021_v200_S21W066_Map.tif": "1273b8df572fc93b22cd56601c0b2bf27f7a5dc8658d19cf7f64d760df00810d",
+     "ESA_WorldCover_10m_2021_v200_S21W069_Map.tif": "bdbbfa2ff791bd4a778960f3b944533ee754072ae38ef8dfcbf28e9559bb4426",
+     "Copernicus_DSM_COG_10_S16_00_W065_00_DEM.tif": "a87493537c90eb1cd09a0827cc855b0407eb6ad501ea8a9f1c5a4206cafbdc5b",
+     "Copernicus_DSM_COG_10_S16_00_W066_00_DEM.tif": "98a81e10172f33259bf3ffca38cf24e1334ac1849da50b36ca32ed2e7381c17c",
+     "Copernicus_DSM_COG_10_S16_00_W067_00_DEM.tif": "67b5dda3157c2d82443b5f7071d7f95c26b6d08efb9913d17fb915df36db7c12",
+     "Copernicus_DSM_COG_10_S17_00_W065_00_DEM.tif": "1c79d871644efdf5e32ab23e8793de1695e7cc3d52f9d00f629f551f706a75a7",
+     "Copernicus_DSM_COG_10_S17_00_W066_00_DEM.tif": "881f2821df74651e1c57919cd77f03830603e72b7cdc66f73db3d786cb423d70",
+     "Copernicus_DSM_COG_10_S17_00_W067_00_DEM.tif": "2206c6e4b06d899c42e28e7b44db7567ed7cde66f6c01278b767a77a64ee9794",
+     "Copernicus_DSM_COG_10_S18_00_W065_00_DEM.tif": "800c205737ec112568d7c59ef03748b1d03a043f3f20c64f6538b121debece05",
+     "Copernicus_DSM_COG_10_S18_00_W066_00_DEM.tif": "29b624f1ba8f5602a6eab352f82c6adfb66f512c74635f1d237eb848f51e0022",
+     "Copernicus_DSM_COG_10_S18_00_W067_00_DEM.tif": "4c4c6ada2bdcb04f5720eae8e05e054d13a129d35aee2613f01df31a01a11f52",
+     "Copernicus_DSM_COG_10_S19_00_W065_00_DEM.tif": "b204e465ab683894f90073062ae52c8d7911326fd6f914ebc0b346982c6b8d82",
+     "Copernicus_DSM_COG_10_S19_00_W066_00_DEM.tif": "919b059d3c67388520979a161f7763df048b2d5fa22b9d9710dff41d541c9fef",
+     "Copernicus_DSM_COG_10_S19_00_W067_00_DEM.tif": "51814cca7ce77d30ed9df44f9abe2856be25c2ecad7ef2422812c2d4573ebbfd"
+    },
+    "capas_y_limites": {
+     "cochabamba_limite.geojson": "c86fcd907fdbe73e8e5d012293cd5659b30b964616f923decec32712b2f0d74c",
+     "cochabamba_municipios.geojson": "47bca9c20e4fbe8e0227d50f7b6f120ba89c04b50beea94cbd3c355004b3c16c",
+     "cochabamba_provincias.geojson": "24f197446fdb2215c73db11f5c52ed26da651dfc0560f9b8ffabc340b0bab006",
+     "caminos.npz": "9a565b142fe47f5684d2fc1f930b881f36b187b3125ca47b2294b9164a01e579",
+     "cobertura.npz": "049a44977321dfdd47055ef476069634967efb92abcda6d016057144fd2f58fb",
+     "perdida_bosque.npz": "d62c1ba1598ecb6da88f872b346eb89ec86a20dc28e95a34554eb113b7ae09ba",
+     "poblacion.npz": "d7264bf694d9fcd9f9b079ff85a33333de354834f22433f056d3a871b0f8cd1d",
+     "quemas.npz": "f4effd07a7db3a7e2084864d5a2ed49a2cd75766c83ca74dd8bb78badcca496f"
+    }
+   },
    "preparacion": "historial-causal-v2",
    "retraso_clima": 5,
    "teselas": [

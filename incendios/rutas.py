@@ -11,14 +11,25 @@ Para comparar corridas: INCENDIOS_DATOS cambia la carpeta de datos de entrada (l
 external/) e INCENDIOS_SALIDAS la carpeta donde va todo lo producido, con su propio data/interim,
 data/processed, models/ y reports/.
 """
+import hashlib
 import os
 from dataclasses import dataclass
 from pathlib import Path
+
+MATRICES_ETIQUETAS = ("y", "y_tol", "nuevo", "semanas")
 
 RAIZ = Path(__file__).resolve().parents[1]
 ARCHIVO_CLIMA_POWER = "clima_suelo_diario_cochabamba_2012_2025.csv"
 ARCHIVO_CLIMA_NATIVO = "clima_suelo_diario_cochabamba_malla_nativa.csv"
 ARCHIVO_CLIMA_ERA5 = "clima_era5land_diario.csv.gz"
+
+
+def sha256_archivo(ruta):
+    firma = hashlib.sha256()
+    with ruta.open("rb") as archivo:
+        for bloque in iter(lambda: archivo.read(1024 * 1024), b""):
+            firma.update(bloque)
+    return firma.hexdigest()
 
 
 class PunteroLFS(FileNotFoundError):

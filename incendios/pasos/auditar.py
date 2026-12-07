@@ -74,7 +74,9 @@ def cobertura_capas(ctx, focos_depto, tablas):
                            ("Cobertura de suelo (ESA WorldCover 10 m)", "lc_arbol")):
         valido = np.isfinite(est[variable].ravel())
         filas.append({"capa": capa,
-                      "area_cubierta_pct": round(100 * area[valido[ctx.idx]].sum() / area.sum(), 1),
+                      "celdas_con_dato": int(valido[ctx.idx].sum()),
+                      "celdas_sin_dato": int((~valido[ctx.idx]).sum()),
+                      "area_cubierta_pct": round(100 * area[valido[ctx.idx]].sum() / area.sum(), 4),
                       "focos_cubiertos_pct": round(100 * valido[celdas_foco].mean(), 1)})
     tabla = pd.DataFrame(filas)
     tabla.to_csv(tablas / "auditoria_cobertura.csv", index=False)
@@ -137,7 +139,7 @@ def figura_cobertura(ctx, focos_depto, est, limite, tabla, ruta):
                 ha="left", va="top", fontsize=8.5, color=g.TINTA)
     filas, cols = np.nonzero(con_dem)
     ax.text(lon[cols.min()] + 0.04, lat[filas.min()] - 0.06,
-            f"Recuadro con relieve:\n{tabla.iloc[0].area_cubierta_pct:.0f} % del área,\n"
+            f"Recuadro con relieve:\n{tabla.iloc[0].celdas_sin_dato} celdas sin dato,\n"
             f"{tabla.iloc[0].focos_cubiertos_pct:.0f} % de los focos",
             fontsize=8.5, color=g.TINTA, va="top", zorder=5,
             bbox={"facecolor": g.SUPERFICIE, "edgecolor": "none", "alpha": 0.85, "pad": 2})

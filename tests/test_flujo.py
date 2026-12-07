@@ -318,7 +318,9 @@ def test_el_flujo_entrega_los_focos_por_dia_y_el_operativo_suma_el_fuego_de_los_
 
 def test_las_predicciones_guardadas_solo_valen_con_la_misma_huella(ctx, tmp_path):
     huella = ctx.notas["huella"]
-    np.save(tmp_path / "y.npy", np.zeros((2, 3), np.uint8))
+    for nombre in ("y", "y_tol", "nuevo"):
+        np.save(tmp_path / f"{nombre}.npy", np.zeros((2, 3), np.uint8))
+    np.save(tmp_path / "semanas.npy", np.arange(2))
     np.save(tmp_path / "pred_gbm.npy", np.zeros((2, 3), np.float32))
     assert not flujo.predicciones_vigentes(tmp_path, huella, ["gbm"])          # sin huella anotada: se rehacen
     flujo.anotar_huella(tmp_path, huella)
@@ -379,3 +381,41 @@ def test_la_muestra_y_los_datos_sin_descargar_de_git_lfs_dan_un_error_claro(tmp_
     (rutas.focos[0] / "viirs-snpp_2019_Bolivia.csv").write_text(puntero, encoding="utf-8")
     with pytest.raises(PunteroLFS, match="viirs-snpp_2019_Bolivia.csv"):
         flujo.cargar_todo(rutas, malla=mundo.MALLA, verboso=False)
+
+
+def test_firma_distingue_correccion_historica_de_datos_posteriores():
+    import pandas as pd
+    fechas = pd.to_datetime(["2025-06-01", "2026-01-10"])
+    clima = pd.DataFrame({"fecha": fechas, "lluvia": [1., 2.]})
+    focos = pd.DataFrame({"fecha": fechas, "type": [0, 0]})
+    conteo = pd.Series([1, 1], index=fechas)
+    anterior = flujo.huella_entrenamiento(clima, focos, conteo)
+    clima.loc[1, "lluvia"] = 20.
+    assert flujo.huella_entrenamiento(clima, focos, conteo) == anterior
+    clima.loc[0, "lluvia"] = 10.
+    focos.loc[0, "type"] = 2
+    nueva = flujo.huella_entrenamiento(clima, focos, conteo)
+    assert anterior["clima"] != nueva["clima"] and anterior["focos"] != nueva["focos"]
+
+
+def test_firma_teselas_detecta_reemplazo_del_mismo_tamano(tmp_path):
+    from incendios.rutas import Rutas
+    rutas = Rutas.en(tmp_path)
+    carpeta = rutas.relieve_bajado
+    carpeta.mkdir(parents=True)
+    ruta = carpeta / "misma.tif"
+    ruta.write_bytes(b"abc")
+    primera = flujo._firma_teselas(rutas)
+    ruta.write_bytes(b"xyz")
+    assert flujo._firma_teselas(rutas) != primera
+
+
+def test_modelado_rechaza_tabla_minable_desalineada(ctx_sintetico, muestra_sintetica, tmp_path):
+    flujo.guardar_muestra(muestra_sintetica, ctx_sintetico, tmp_path)
+    archivo = tmp_path / "muestra_meta.npz"
+    with np.load(archivo) as datos:
+        columnas = dict(datos)
+    columnas["y"] = columnas["y"][:-1]
+    np.savez(archivo, **columnas)
+    with pytest.raises(ValueError, match="tabla minable.*preparar"):
+        flujo.cargar_muestra(tmp_path)

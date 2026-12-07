@@ -84,4 +84,31 @@ def test_las_predicciones_que_son_punteros_de_lfs_cuentan_como_ausentes(ctx_sint
         evaluacion.cargar_predicciones(tmp_path)
     np.save(tmp_path / "y.npy", np.zeros((1, 2), np.uint8))
     np.save(tmp_path / "pred_gbm.npy", np.zeros((1, 2), np.float32))
+    for nombre in ("y_tol", "nuevo", "semanas"):
+        assert not flujo.predicciones_vigentes(tmp_path, huella, ["gbm"])
+        np.save(tmp_path / f"{nombre}.npy", np.zeros(1 if nombre == "semanas" else (1, 2)))
     assert flujo.predicciones_vigentes(tmp_path, huella, ["gbm"])
+
+    np.save(tmp_path / "pred_gbm.npy", np.zeros((2, 1)))
+    assert not flujo.predicciones_vigentes(tmp_path, huella, ["gbm"])
+    (tmp_path / "pred_gbm.npy").write_bytes(b"incompleto")
+    assert not flujo.predicciones_vigentes(tmp_path, huella, ["gbm"])
+
+
+def test_solo_un_ajuste_publicado_identico_hereda_la_firma(tmp_path):
+    import json
+    from types import SimpleNamespace
+    from incendios.rutas import sha256_archivo
+    ruta = tmp_path / "despliegue" / "final.joblib"
+    ruta.parent.mkdir()
+    meta = tmp_path / "metadatos"
+    meta.mkdir()
+    modelo = SimpleNamespace(info={"huella": {"preparacion": "v2"}})
+    joblib.dump(modelo, ruta)
+    registro = {"archivos": {"despliegue/final.joblib": sha256_archivo(ruta)},
+                "insumos_entrenamiento": {"clima": "corte publicado"}}
+    (meta / "insumos_publicados.json").write_text(json.dumps(registro))
+    assert modelos.cargar_ajuste(ruta).info["huella"]["insumos_entrenamiento"] == registro["insumos_entrenamiento"]
+    modelo.otro = True
+    joblib.dump(modelo, ruta)
+    assert "insumos_entrenamiento" not in modelos.cargar_ajuste(ruta).info["huella"]

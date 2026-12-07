@@ -7,6 +7,8 @@ departamento de Cochabamba para esa semana, en celdas de unos 500 m, siguiendo C
 
 [Monografía con resultados y figuras](docs/monografia/Monografia_Cochabamba.pdf) · [Perfil y árbol de problemas](docs/monografia/Perfil_Cochabamba.pdf)
 
+**Tabla minable antes del entrenamiento.** El [cuaderno de preparación](notebooks/03_preparacion/02_preparacion.ipynb) une las fuentes por celda y semana y escribe la tabla en `data/processed/muestra/`. Cada fila tiene sus predictores en `muestra_X.npy` y su etiqueta, semana, año y posición en la malla en `muestra_meta.npz`. Ambos archivos comparten el orden de filas. El diccionario de columnas está en `muestra_info.json`. El [cuaderno de modelado](notebooks/04_modelado/03_modelado.ipynb) abre esa tabla y la divide por años.
+
 - **Modo estacional:** cualquier fecha futura. Usa relieve, historial de focos hasta el
   año anterior, época del año y referencias climáticas estacionales.
 - **Modo operativo:** la semana que empieza. Suma el clima ERA5-Land hasta el martes anterior y los focos hasta el domingo,
@@ -59,7 +61,7 @@ incendios_cochabamba/
 ├── incendios/          el paquete: malla, rásteres, focos, clima, variables, modelos, métricas…
 │   └── pasos/          un módulo por comando (auditar, preparar, modelar, evaluar, predecir…)
 ├── tests/              pruebas automáticas
-├── docs/               diseño, planes y decisiones metodológicas y experimentos
+├── docs/               metodología, experimentos, bibliografía y monografía
 ├── credenciales.json   sus claves (no se comparte; está fuera de git)
 └── pyproject.toml      dependencias e instalación
 ```
@@ -124,7 +126,7 @@ entrenaron (`models/metadatos/versiones.json`): si `predecir` avisa o falla, ree
 
 ### Recuperación de archivos grandes
 
-Para generar mapas de la versión descargada se necesitan los datos originales, las descargas y los modelos de despliegue. En un clon creado con `GIT_LFS_SKIP_SMUDGE=1`, se pueden recuperar solo esos objetos con `git lfs pull --include="data/raw/**,data/external/**,data/interim/estaticas.npz,models/despliegue/**"`. La reproducción de la emisión del 23 de noviembre usa además su carpeta de versiones y el mapa archivado en informes semanales. Para volver a preparar o entrenar sin descargar resultados regenerables, use `python -m incendios entrenar --ablacion --rehacer` con los insumos disponibles. Las matrices de entrenamiento y puntuación se reconstruyen localmente. Una eliminación del árbol actual conserva las versiones almacenadas en el historial remoto.
+Para generar mapas de la versión descargada se necesitan los datos originales, las descargas y los modelos de despliegue. En un clon creado con `GIT_LFS_SKIP_SMUDGE=1`, se pueden recuperar solo esos objetos con `git lfs pull --include="data/raw/**,data/external/**,models/despliegue/**"`. La caché espacial se reconstruye desde las teselas y se valida por contenido. La reproducción de la emisión del 23 de noviembre usa además su carpeta de versiones y el mapa archivado en informes semanales. Para volver a preparar o entrenar sin descargar resultados regenerables, use `python -m incendios entrenar --ablacion --rehacer` con los insumos disponibles. Las matrices de entrenamiento y puntuación se reconstruyen localmente. Una eliminación del árbol actual conserva las versiones almacenadas en el historial remoto.
 
 ### Predecir
 
@@ -204,7 +206,7 @@ departamento, antes solo el 68 %) y `--que clima` (NASA POWER en su malla nativa
 
 La tabla minable conserva las capas descargadas para poder auditarlas. En la preparación vigente se excluyen cobertura terrestre, población, caminos, uso del suelo, deforestación y quemas previas de ambos modelos. Las ediciones disponibles no acreditan qué habría conocido el analista antes de cada lunes histórico. El relieve sí se utiliza. El modelo operativo usa ERA5-Land con cinco días de retraso. Por ejemplo, para emitir un lunes, el límite de clima es el martes anterior.
 
-La [huella del entrenamiento](models/metadatos/huella.json) identifica la configuración de datos. La [selección](models/metadatos/seleccion.json) registra las variables excluidas y el ajuste elegido. Las [decisiones metodológicas](docs/metodologia/decisiones.md) explican los límites de la comparación.
+La [huella del entrenamiento](models/metadatos/huella.json) registra la configuración y firmas del contenido meteorológico, de las detecciones y de los conteos nacionales del período de ajuste. Los datos posteriores sirven para predecir. El registro de compatibilidad identifica por SHA-256 los modelos publicados antes de esta mejora. La [selección](models/metadatos/seleccion.json) registra las variables excluidas y el ajuste elegido. Las [decisiones metodológicas](docs/metodologia/decisiones.md) explican los límites de la comparación.
 
 ### Comparar corridas
 

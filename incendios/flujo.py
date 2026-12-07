@@ -1,4 +1,5 @@
 """Flujo de trabajo: cargar los datos, armar la muestra de entrenamiento y puntuar la malla completa."""
+import hashlib
 import json
 import os
 from dataclasses import dataclass, field
@@ -11,11 +12,11 @@ from scipy.ndimage import distance_transform_edt
 
 from . import config, focos as mod_focos
 from .capas import CapasExtra
-from .clima import ClimaSemanal, pesos_idw
+from .clima import ClimaSemanal, cargar_clima, pesos_idw
 from .malla import malla_cochabamba, rasterizar_capas, rasterizar_geometria
 from .muestreo import muestrear
 from .rasters import archivos_de, variables_estaticas
-from .rutas import Rutas, es_puntero_lfs, exigir_contenido
+from .rutas import Rutas, exigir_contenido, sha256_archivo
 from .tiempo import EPOCA, info_semana, semana_de_fecha, semanas_de_anio
 from .variables import Constructor
 
@@ -24,7 +25,7 @@ _CLIMA_POR_FUENTE = {"auto": ("clima_era5", "clima_power_nativo", "clima_power")
                      "era5": ("clima_era5",),
                      "power": ("clima_power_nativo", "clima_power")}
 # Partes de la huella que, si cambian, obligan a reentrenar (focos más recientes no).
-CLAVES_HUELLA_MODELO = ("clima", "teselas", "capas", "variables", "satelites", "preparacion", "retraso_clima")
+CLAVES_HUELLA_MODELO = ("clima", "teselas", "capas", "variables", "satelites", "preparacion", "retraso_clima", "insumos_entrenamiento")
 # Claves que las huellas anteriores no tenían: si falta en alguna de las dos, no se compara (así un modelo
 # anterior no se reentrena solo por no tenerlas; los que se entrenen desde ahora sí las comparan).
 _CLAVES_NUEVAS = ("variables", "satelites")
@@ -72,13 +73,12 @@ def predicciones_vigentes(carpeta, huella, nombres):
     carpeta = Path(carpeta)
     if (carpeta / "puntuacion_en_curso").exists():
         return False
-    nombres = tuple(nombres)
-    inventario = carpeta / "modelos_puntuados.json"
-    if inventario.exists() and not set(nombres).issubset(json.loads(inventario.read_text(encoding="utf-8"))):
+    from .evaluacion import cargar_predicciones
+    try:
+        mapas = cargar_predicciones(carpeta)
+    except (OSError, EOFError, ValueError, RuntimeError):
         return False
-    archivos = [carpeta / "y.npy", *(carpeta / f"pred_{n}.npy" for n in nombres)]
-    # un puntero de Git LFS sin descargar cuenta como ausente: `modelar` vuelve a calcularlas
-    if not all(a.exists() and not es_puntero_lfs(a) for a in archivos):
+    if not set(nombres).issubset(mapas["pred"]):
         return False
     ruta = carpeta / "huella.json"
     if not ruta.exists():
@@ -183,15 +183,17 @@ def _rellenar_sin_asignar(ids, mascara):
     return ids
 
 
-def _firma_teselas(rutas):
+def _firma_teselas(rutas, historico=False):
     usados = archivos_de(rutas.cobertura, "*.tif") + archivos_de(rutas.relieve, "*.tif")
-    return json.dumps([[p.name, p.stat().st_size] for p in usados])
+    return json.dumps([[p.name, p.stat().st_size if historico else sha256_archivo(p)] for p in usados])
 
 
-def cargar_estaticas(malla, rutas, verboso=True):
+def cargar_estaticas(malla, rutas, verboso=True, *, firma_teselas=None, historico=False):
     """Variables estáticas, con caché en data/interim que se invalida si cambian las teselas."""
     cache = rutas.estaticas
-    firma = _firma_teselas(rutas) + json.dumps(list(malla.forma))
+    teselas = firma_teselas if firma_teselas is not None else _firma_teselas(rutas, historico)
+    geometria = list(malla.forma) if historico else [malla.oeste, malla.norte, malla.celda, *malla.forma]
+    firma = teselas + json.dumps(geometria)
     if cache.exists():
         with np.load(cache, allow_pickle=False) as datos:
             if str(datos["firma"]) == firma:
@@ -202,6 +204,22 @@ def cargar_estaticas(malla, rutas, verboso=True):
     cache.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(cache, firma=np.array(firma), **est)
     return est
+
+
+def huella_entrenamiento(clima, focos, conteo):
+    """Firma del contenido observado hasta el final del último año ISO de ajuste."""
+    corte = pd.Timestamp.fromisocalendar(config.ANIOS_PRUEBA[1] + 1, 1, 1)
+
+    def firma(tabla):
+        valores = pd.util.hash_pandas_object(tabla, index=False).to_numpy(dtype="<u8")
+        return hashlib.sha256(valores.tobytes()).hexdigest()
+
+    return {
+        "hasta_exclusivo": corte.date().isoformat(),
+        "clima": firma(clima.loc[clima["fecha"] < corte]),
+        "focos": firma(focos.loc[focos["fecha"] < corte]),
+        "conteo_nacional": firma(conteo.loc[conteo.index < corte].reset_index()),
+    }
 
 
 def cargar_todo(rutas=None, malla=None, verboso=True, *, historico=False):
@@ -241,7 +259,8 @@ def cargar_todo(rutas=None, malla=None, verboso=True, *, historico=False):
                 zona_de_muni[municipios.index(nombre)] = z
     municipio_id = muni.ravel()[idx]
 
-    estaticas = cargar_estaticas(malla, rutas, verboso)
+    firma_teselas = _firma_teselas(rutas, historico)
+    estaticas = cargar_estaticas(malla, rutas, verboso, firma_teselas=firma_teselas, historico=historico)
     detecciones, conteo = mod_focos.cargar_focos(rutas.focos, malla)
     vegetacion = mod_focos.filtrar_vegetacion(detecciones)
     # hornos, chimeneas y antorchas de gas que FIRMS entrega como "vegetación": fuera
@@ -269,9 +288,18 @@ def cargar_todo(rutas=None, malla=None, verboso=True, *, historico=False):
     dias_obs = mod_focos.dias_observados(conteo, n_semanas)
 
     anios_normales = (2012, 2021) if historico else config.ANIOS_REFERENCIA
-    clima = ClimaSemanal.desde_csv(ruta_clima, anios_normales, historico=historico)
+    tabla_clima = cargar_clima(ruta_clima)
+    insumos = {} if historico else {"insumos_entrenamiento": huella_entrenamiento(tabla_clima, detecciones, conteo)}
+    clima = ClimaSemanal.desde_tabla(tabla_clima, anios_normales, historico=historico)
+    del tabla_clima
     pesos = pesos_idw(LON.ravel()[idx], LAT.ravel()[idx], clima.tabla["lon_c"], clima.tabla["lat_c"])
     extra = CapasExtra.desde_carpeta(rutas.capas, malla) if capas_activadas() else None
+    if insumos:
+        espaciales = [geo / f"cochabamba_{zona}.geojson" for zona in ("limite", "municipios", "provincias")]
+        if extra:
+            espaciales.extend(rutas.capas / f"{nombre}.npz" for nombre in sorted(extra.capas))
+        insumos["insumos_entrenamiento"]["teselas"] = dict(json.loads(firma_teselas))
+        insumos["insumos_entrenamiento"]["capas_y_limites"] = {p.name: sha256_archivo(p) for p in espaciales}
     # focos por día (para el fuego de los últimos días antes de cada lunes)
     diarios = pd.DataFrame({"dia": (vegetacion["fecha"].dt.normalize() - pd.Timestamp(EPOCA)).dt.days.to_numpy(),
                             "celda": vegetacion["celda"].to_numpy()}).drop_duplicates()
@@ -297,9 +325,10 @@ def cargar_todo(rutas=None, malla=None, verboso=True, *, historico=False):
         # con qué datos se construyó todo: si cambian, hay que volver a entrenar
         "huella": {
             "clima": ruta_clima.name,
+            **insumos,
             **({} if historico else {"preparacion": config.VERSION_PREPARACION}),
             "retraso_clima": clima.retraso,
-            "teselas": sorted(nombre for nombre, _ in json.loads(_firma_teselas(rutas))),
+            "teselas": sorted(nombre for nombre, _ in json.loads(firma_teselas)),
             "focos_hasta": str(conteo.index[-1].date()),
             "capas": sorted(extra.capas) if extra else [],
             # variables que arma el constructor y satélites de los focos: si cambian, hay que reentrenar
@@ -308,8 +337,9 @@ def cargar_todo(rutas=None, malla=None, verboso=True, *, historico=False):
         },
     }
     if verboso:
+        con_dem = int(np.isfinite(estaticas["elev_media"].ravel()[idx]).sum())
         print(f"  {notas['celdas']:,} celdas; {notas['detecciones_vegetacion']:,} detecciones de vegetación; "
-              f"{notas['series_clima']} series de clima; relieve en {notas['cobertura_dem']:.0%} "
+              f"{notas['series_clima']} series de clima; relieve en {con_dem:,}/{len(idx):,} celdas ({len(idx) - con_dem} sin dato) "
               f"y cobertura en {notas['cobertura_landcover']:.0%} de las celdas")
         if extra:
             print("  capas extra: " + ", ".join(
@@ -471,9 +501,9 @@ def guardar_muestra(muestra, ctx, carpeta):
 def cargar_muestra(carpeta, ctx=None, *, mmap_mode=None):
     """Lee la muestra de `preparar`. Con `ctx`, verifica que se armó con las mismas variables."""
     carpeta = Path(carpeta)
-    if not (carpeta / "muestra_X.npy").exists():
+    if not all((carpeta / nombre).is_file() for nombre in ("muestra_X.npy", "muestra_meta.npz", "muestra_info.json")):
         raise FileNotFoundError(
-            f"No hay muestra en {carpeta}. Ejecute primero: python -m incendios preparar")
+            f"Falta la tabla minable completa en {carpeta}. Ejecute primero: python -m incendios preparar")
     info = json.loads((carpeta / "muestra_info.json").read_text(encoding="utf-8"))
     if ctx is not None and info["variables"]["operativo"] != ctx.constructor.nombres("operativo"):
         antes, ahora = set(info["variables"]["operativo"]), set(ctx.constructor.nombres("operativo"))
@@ -487,4 +517,8 @@ def cargar_muestra(carpeta, ctx=None, *, mmap_mode=None):
     muestra = {"X": np.load(carpeta / "muestra_X.npy", mmap_mode=mmap_mode), "tasa_neg": info["tasa_neg"]}
     with np.load(carpeta / "muestra_meta.npz") as meta:
         muestra.update({k: meta[k] for k in meta.files})
+    filas = info["filas"]
+    if (muestra["X"].shape != (filas, len(info["variables"]["operativo"]))
+            or any(k not in muestra or muestra[k].shape != (filas,) for k in ("y", "fila", "semana", "anio", "nuevo"))):
+        raise ValueError("Las dimensiones de la tabla minable no coinciden. Ejecute python -m incendios preparar.")
     return muestra, info

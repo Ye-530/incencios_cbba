@@ -16,11 +16,11 @@ def main(argv=None):
     inicio = time.time()
     ctx = flujo.cargar_todo()
     semanas = ctx.semanas_utiles(config.ANIOS_ENTRENA[0], config.ANIOS_PRUEBA[1])
-    print(f"Armando la muestra: {len(semanas)} semanas, todos los positivos + "
+    print(f"Construyendo la tabla minable: {len(semanas)} semanas, todos los positivos + "
           f"{config.NEG_POR_SEMANA:,} negativos por semana...")
     muestra = flujo.construir_muestra(ctx, semanas, config.NEG_POR_SEMANA)
     info = flujo.guardar_muestra(muestra, ctx, ctx.rutas.muestra)
-    print(f"Muestra: {info['filas']:,} filas ({info['positivos']:,} con fuego), "
+    print(f"Tabla minable: {info['filas']:,} filas ({info['positivos']:,} con fuego), "
           f"{len(info['variables']['operativo'])} variables, tasa de negativos {info['tasa_neg']:.4f}")
     print(f"Guardada en {ctx.rutas.muestra}  ({time.time() - inicio:.0f} s)")
 

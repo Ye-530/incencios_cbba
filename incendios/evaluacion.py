@@ -7,7 +7,7 @@ import pandas as pd
 
 from . import metricas
 from .graficos import CLASES
-from .rutas import exigir_contenido
+from .rutas import MATRICES_ETIQUETAS, exigir_contenido
 from .tiempo import inicio_semana
 
 
@@ -23,15 +23,15 @@ def cargar_predicciones(carpeta):
         modelos = [carpeta / f"pred_{n}.npy" for n in json.loads(inventario.read_text(encoding="utf-8"))]
     else:
         modelos = sorted(carpeta.glob("pred_*.npy"))
-    exigir_contenido(*(carpeta / f"{n}.npy" for n in ("y", "y_tol", "nuevo", "semanas")), *modelos)
-    return {
-        "y": np.load(carpeta / "y.npy", mmap_mode="r"),
-        "y_tol": np.load(carpeta / "y_tol.npy", mmap_mode="r"),
-        "nuevo": np.load(carpeta / "nuevo.npy", mmap_mode="r"),
-        "semanas": np.load(carpeta / "semanas.npy"),
-        "pred": {ruta.stem[len("pred_"):]: np.load(ruta, mmap_mode="r")
-                 for ruta in modelos},
-    }
+    exigir_contenido(*(carpeta / f"{n}.npy" for n in MATRICES_ETIQUETAS), *modelos)
+    matrices = {n: np.load(carpeta / f"{n}.npy", mmap_mode="r", allow_pickle=False)
+                for n in MATRICES_ETIQUETAS}
+    puntajes = {p.stem[len("pred_"):]: np.load(p, mmap_mode="r", allow_pickle=False) for p in modelos}
+    forma = matrices["y"].shape
+    if (len(forma) != 2 or matrices["semanas"].shape != (forma[0],)
+            or any(m.shape != forma for m in (matrices["y_tol"], matrices["nuevo"], *puntajes.values()))):
+        raise ValueError(f"Dimensiones incompatibles en {carpeta}. Vuelva a ejecutar modelar.")
+    return {**matrices, "pred": puntajes}
 
 
 def filtrar(p, celdas=None, semanas=None):

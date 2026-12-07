@@ -10,7 +10,7 @@ import pandas as pd
 from .rutas import archivo_modelo, exigir_contenido
 from . import config, focos as mod_focos
 from .flujo import cargar_todo, huellas_distintas
-from .modelos import variables_de_entrenamiento
+from .modelos import cargar_ajuste, variables_de_entrenamiento
 from .evaluacion import clases_de_riesgo
 from .geotiff import escribir_geotiff
 from .graficos import CLASES
@@ -51,7 +51,7 @@ def cargar_modelo(dir_modelos, modo):
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")        # el aviso de versión se da abajo, en español
-            modelo = joblib.load(ruta)
+            modelo = cargar_ajuste(ruta)
     except Exception as error:
         raise RuntimeError(
             f"No se pudo abrir {ruta.name} ({type(error).__name__}). Se guardó con scikit-learn "

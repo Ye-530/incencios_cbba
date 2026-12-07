@@ -1,3 +1,3 @@
-capa,area_cubierta_pct,focos_cubiertos_pct
-Relieve (Copernicus DEM 30 m),100.0,100.0
-Cobertura de suelo (ESA WorldCover 10 m),100.0,100.0
+capa,celdas_con_dato,celdas_sin_dato,area_cubierta_pct,focos_cubiertos_pct
+Relieve (Copernicus DEM 30 m),185069,3,99.9984,100.0
+Cobertura de suelo (ESA WorldCover 10 m),185072,0,100.0,100.0

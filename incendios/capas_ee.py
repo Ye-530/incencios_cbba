@@ -9,10 +9,11 @@ proyecto y devuelve arreglos chicos con `computePixels`. Así no se bajan imáge
                      cada año (2001–2024) y cobertura de árboles en 2000.
     cobertura        MapBiomas Bolivia (30 m, anual): fracción de la celda en cada tipo de
                      cobertura y la conversión de vegetación natural a uso agropecuario en 3 años.
-    poblacion        WorldPop R2025A (100 m, 2015–2030): personas por celda.
+    poblacion        WorldPop R2025A (100 m): conteo nativo ponderado por fracción de la celda de salida.
 
 La conexión a Earth Engine vive en `ClienteEE`; el resto se prueba con un cliente falso.
 """
+import hashlib
 import json
 from pathlib import Path
 
@@ -28,8 +29,21 @@ MAPBIOMAS = json.loads(Path(__file__).with_name("mapbiomas_bolivia.json").read_t
 MAPBIOMAS_URBANO = MAPBIOMAS["urbano"]
 CLASES_MAPBIOMAS = MAPBIOMAS["grupos"]
 NO_OBSERVADO = 27
-NATURAL = CLASES_MAPBIOMAS["bosque"] + CLASES_MAPBIOMAS["natural"]
-AGROPECUARIO = CLASES_MAPBIOMAS["pasto"] + CLASES_MAPBIOMAS["agricultura"] + CLASES_MAPBIOMAS["mosaico"]
+def edicion_mapbiomas(anio):
+    return max((e for e in MAPBIOMAS["colecciones"] if e["desde"] <= anio), key=lambda e: e["desde"])
+
+
+def grupos_mapbiomas(anio):
+    if edicion_mapbiomas(anio)["prefijo"] == "collection_4":
+        return {**CLASES_MAPBIOMAS, **MAPBIOMAS["grupos_coleccion4"]}
+    return CLASES_MAPBIOMAS
+
+
+def firma_cobertura(anio):
+    # La transición usa también la edición y las clases del año de partida.
+    definiciones = [(edicion_mapbiomas(a), grupos_mapbiomas(a)) for a in (anio - 3, anio)]
+    return hashlib.sha256(json.dumps(definiciones, sort_keys=True).encode()).hexdigest()
+
 
 CAPAS = {
     "quemas": {
@@ -96,8 +110,8 @@ def a_diccionario(resultado, nombres):
 def descargar(nombre, malla, carpeta, cliente, verboso=False):
     """Baja (o completa) una capa y la guarda en `carpeta/<nombre>.npz`. Devuelve la ruta.
 
-    Solo pide los años que todavía no están en el archivo, y guarda después de cada año: si
-    se corta, la próxima vez sigue desde ahí.
+    Actualiza los años nuevos y los que cambiaron de edición o leyenda. Cada año se
+    guarda de forma atómica con su firma para reanudar una descarga interrumpida.
     """
     definicion = CAPAS[nombre]
     ruta = Path(carpeta) / f"{nombre}.npz"
@@ -107,6 +121,9 @@ def descargar(nombre, malla, carpeta, cliente, verboso=False):
     anuales = {v: dict(zip(previa.anios, previa.anuales[v])) if previa else {} for v in definicion["anuales"]}
     estaticas = dict(previa.estaticas) if previa else {}
     meta = {"activo": definicion["activo"], "descripcion": definicion["descripcion"]}
+    firmas = dict(previa.meta.get("firmas_anuales", {})) if previa else {}
+    if nombre == "cobertura":
+        meta["firmas_anuales"] = firmas
     por_pedido = bandas_por_pedido(malla, definicion["bandas_por_pedido"])
 
     def pedir(bandas):
@@ -125,15 +142,18 @@ def descargar(nombre, malla, carpeta, cliente, verboso=False):
     faltan_fijas = [e for e in definicion["estaticas"] if e not in estaticas]
     if faltan_fijas:
         estaticas.update(pedir(faltan_fijas))
-    nuevos = [a for a in anios_disp if a not in tenidos]
-    for anio in nuevos:
+    nuevos = [a for a in anios_disp if a not in tenidos or
+              (nombre == "cobertura" and firmas.get(str(a)) != firma_cobertura(a))]
+    for anio in reversed(nuevos):  # la cartografía más reciente queda disponible primero
         if verboso:
             print(f"    {nombre} {anio}...", flush=True)
         datos = pedir([f"{v}_{anio}" for v in definicion["anuales"]])
         for v in definicion["anuales"]:
             anuales[v][anio] = datos[f"{v}_{anio}"]
+        if nombre == "cobertura":
+            firmas[str(anio)] = firma_cobertura(anio)
         guardar_todo()
-    if not nuevos and (faltan_fijas or not ruta.exists()):
+    if not nuevos and (faltan_fijas or previa is None or any(previa.meta.get(k) != v for k, v in meta.items())):
         guardar_todo()
     return ruta
 
@@ -166,8 +186,15 @@ class ClienteEE:
         if nombre == "perdida_bosque":
             return list(range(ANIOS_HANSEN[0], ANIOS_HANSEN[1] + 1))
         if nombre == "cobertura":
-            anios = ee.ImageCollection(activo).aggregate_array(self._anio_mapbiomas()).distinct().getInfo()
-            return sorted(int(a) for a in anios)
+            indices = ee.ImageCollection(activo).aggregate_array("system:index").getInfo()
+            disponibles = set(indices)
+            anios = sorted({int(i.split("_")[2]) for i in indices if i.startswith("collection_")})
+            compatibles = [a for a in anios if self._indice_mapbiomas(a) in disponibles]
+            otras_ediciones = sorted(set(anios) - set(compatibles))
+            if otras_ediciones:
+                print(f"MapBiomas: hay años sólo en ediciones distintas del manifiesto: {otras_ediciones}. "
+                      "Revise el activo y su leyenda antes de incorporarlos.")
+            return compatibles
         if nombre == "poblacion":
             col = ee.ImageCollection(activo).filter(ee.Filter.eq("country", "BOL"))
             return sorted(int(a) for a in col.aggregate_array("year").distinct().getInfo())
@@ -180,17 +207,13 @@ class ClienteEE:
                 .reproject(crs="EPSG:4326", crsTransform=transformacion(malla))
                 .unmask(-1))
 
-    def _anio_mapbiomas(self):
-        """El catálogo lista la propiedad del año como `año` y su ejemplo filtra por `year`: se mira cuál hay."""
-        if not hasattr(self, "_prop_anio"):
-            nombres = self.ee.ImageCollection(CAPAS["cobertura"]["activo"]).first().propertyNames().getInfo()
-            self._prop_anio = "year" if "year" in nombres else "año"
-        return self._prop_anio
+    @staticmethod
+    def _indice_mapbiomas(anio):
+        edicion = edicion_mapbiomas(anio)
+        return f"{edicion['prefijo']}_{anio}_{edicion['version']}"
 
     def _mapbiomas(self, anio):
-        ee = self.ee
-        img = (ee.ImageCollection(CAPAS["cobertura"]["activo"]).filter(ee.Filter.eq(self._anio_mapbiomas(), anio))
-               .first().select("classification"))
+        img = self.ee.Image(f"{CAPAS['cobertura']['activo']}/{self._indice_mapbiomas(anio)}").select("classification")
         return img.updateMask(img.neq(NO_OBSERVADO).And(img.gt(0)))
 
     def _imagen(self, nombre, banda, malla):
@@ -216,10 +239,13 @@ class ClienteEE:
             variable, anio = banda.rsplit("_", 1)
             anio = int(anio)
             if variable == "conversion3":
-                antes = self._mapbiomas(anio - 3).remap(NATURAL, [1] * len(NATURAL), 0)
-                ahora = self._mapbiomas(anio).remap(AGROPECUARIO, [1] * len(AGROPECUARIO), 0)
+                base, final = grupos_mapbiomas(anio - 3), grupos_mapbiomas(anio)
+                natural = base["bosque"] + base["natural"]
+                agro = final["pasto"] + final["agricultura"] + final["mosaico"]
+                antes = self._mapbiomas(anio - 3).remap(natural, [1] * len(natural), 0)
+                ahora = self._mapbiomas(anio).remap(agro, [1] * len(agro), 0)
                 return self._a_malla(antes.And(ahora), malla, media)
-            codigos = CLASES_MAPBIOMAS[variable]
+            codigos = grupos_mapbiomas(anio)[variable]
             return self._a_malla(self._mapbiomas(anio).remap(codigos, [1] * len(codigos), 0), malla, media)
         if nombre == "poblacion":
             anio = int(banda.rsplit("_", 1)[1])

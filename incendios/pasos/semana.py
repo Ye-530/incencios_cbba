@@ -183,6 +183,11 @@ def actualizar(args):
     rutas = Rutas.del_proyecto()
     print(f"Actualización semanal — {datetime.now():%Y-%m-%d %H:%M} — semana del {lunes}")
 
+    if getattr(args, "solo_pendiente", False) and any(e["semana"] == str(lunes) and e["modo"] == "operativo"
+            for e in evaluacion.entradas_emision(rutas.semanal / "registro.jsonl")):
+        print("Emisión operativa registrada para esta semana.")
+        return 0
+
     hechos = {} if args.sin_descargar else descargar(rutas, dd.leer_credenciales(), hoy)
 
     ctx = flujo.cargar_todo(rutas)
@@ -198,35 +203,37 @@ def emitir_y_actualizar(ctx, lunes, hoy, hechos, args):
         reentrenar(ctx, motivo, hoy)
 
     registro = rutas.semanal / "registro.jsonl"
-    entradas = [json.loads(linea) for linea in registro.read_text(encoding="utf8").splitlines()
-                if linea.strip()] if registro.exists() else []
+    entradas = evaluacion.entradas_emision(registro)
+    pendiente = False
     modos = {e["modo"] for e in entradas if e["semana"] == str(lunes)}
     if "operativo" in modos:
         print(f"Ya existe una emisión operativa para {lunes}. Se conserva el mapa publicado.")
     else:
         try:
             r, archivos = predecir_semana(ctx, lunes, complementar="estacional" in modos)
-        except prediccion.PreparacionIncompatible as error:
-            print(f"Semana sin mapa: {error}")
-            return 2
         except (ValueError, FileNotFoundError) as error:
+            if not modos:
+                print(f"Semana sin mapa: {error}")
+                return 2
             print(f"Emisión operativa pendiente: {error}")
-            return 2
-        registro.parent.mkdir(parents=True, exist_ok=True)
-        with open(registro, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"cuando": datetime.now().isoformat(timespec="minutes"), "semana": str(lunes),
-                                "modo": r["modo"], "preparacion": ctx.notas["huella"].get("preparacion"),
-                                "modelo": r.get("modelo"), "descargas": hechos,
-                                "reentrenado": bool(motivo and not args.no_reentrenar),
-                                "celdas_esperadas": round(float(r["prob"].sum()), 1), "avisos": r["avisos"],
-                                "mapa": archivos["mapa_png"].relative_to(rutas.salida).as_posix()},
-                               ensure_ascii=False) + "\n")
+            pendiente = True
+        else:
+            registro.parent.mkdir(parents=True, exist_ok=True)
+            with open(registro, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"cuando": datetime.now().isoformat(timespec="minutes"), "semana": str(lunes),
+                                    "modo": r["modo"], "preparacion": ctx.notas["huella"].get("preparacion"),
+                                    "modelo": r.get("modelo"), "modelo_sha256": r.get("modelo_sha256"), "descargas": hechos,
+                                    "reentrenado": bool(motivo and not args.no_reentrenar),
+                                    "celdas_esperadas": round(float(r["prob"].sum()), 1), "avisos": r["avisos"],
+                                    "mapa": archivos["mapa_png"].relative_to(rutas.salida).as_posix()},
+                                   ensure_ascii=False) + "\n")
     rutas.tablas.mkdir(parents=True, exist_ok=True)
     seguimiento = evaluacion.seguimiento_archivado(ctx)
     seguimiento.to_csv(rutas.tablas / "seguimiento_mapas_archivados.csv", index=False)
     if not args.sin_visor:
         regenerar_visor(ctx)
-    print(f"\nListo: {rutas.semanal / str(lunes)}")
+    print(f"\nArchivo semanal: {rutas.semanal / str(lunes)}")
+    return 2 if pendiente else None
 
 
 def main(argv=None):
@@ -235,6 +242,7 @@ def main(argv=None):
     ap.add_argument("--sin-descargar", action="store_true", help="no bajar nada: usar los datos que ya hay")
     ap.add_argument("--no-reentrenar", action="store_true", help="si los datos cambiaron, solo avisar")
     ap.add_argument("--sin-visor", action="store_true", help="no regenerar el visor")
+    ap.add_argument("--solo-pendiente", action="store_true", help="terminar de inmediato si ya se emitió el operativo")
     ap.add_argument("--registro", action="store_true", help="copiar todo a reports/semanal/registro.txt")
     args = ap.parse_args(argv)
     if args.registro:

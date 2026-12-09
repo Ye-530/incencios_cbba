@@ -74,7 +74,10 @@ def elegir_parametros(ctx, muestra, entrena, valida, carpeta, buscar, rehacer):
     if ruta.exists() and not rehacer and not buscar:
         previa = json.loads(ruta.read_text(encoding="utf-8"))
         if (previa.get("preparacion") == config.VERSION_PREPARACION and previa.get("huella")
-                and not flujo.huellas_distintas(previa["huella"], ctx.notas["huella"])):
+                and not flujo.cambios_corrida(previa["huella"], ctx.notas["huella"])):
+            grupos = ctx.constructor.grupos("operativo")
+            adicionales = [v for g in config.GRUPOS_SIN_EDICION_HISTORICA for v in grupos.get(g, ())]
+            previa["excluir"] = list(dict.fromkeys([*previa["excluir"], *adicionales]))
             return previa
     # Estas capas describen el pasado con ediciones posteriores y sin archivo de publicación.
     grupos = ctx.constructor.grupos("operativo")
@@ -149,7 +152,14 @@ def modelo_vigente(modelo, ctx, excluir=None, *, ajuste_gbm=None):
     if ajuste_gbm is not None:
         if any(info.get(clave) != valor for clave, valor in ajuste_gbm.items()):
             return False
-    return excluir is None or sorted(info.get("excluidas", [])) == sorted(excluir)
+    if excluir is None:
+        return True
+    presentes = set(ctx.constructor.nombres(modelo.regimen))
+    if set(excluir).intersection(modelo.variables):
+        return False
+    # Grupos ausentes del ajuste y de sus predictores pueden pasar a estar disponibles como contexto.
+    conocidas = modelos.variables_de_entrenamiento(modelo)
+    return (set(info.get("excluidas", [])) & presentes) == (set(excluir) & conocidas)
 
 
 def firma_gbm(seleccion, regimen, semillas=None):
@@ -166,7 +176,7 @@ def entrenar_o_cargar(ruta, rehacer, fabrica, vigente=None):
         modelo = modelos.cargar_ajuste(ruta)
         if vigente is None or vigente(modelo):
             return modelo, False
-        print(f"  {ruta.stem}: el guardado es de otra preparación o de otras variables; se reentrena")
+        print(f"  {ruta.stem}: cambiaron los insumos, variables o parámetros del ajuste guardado; se reentrena")
     t0 = time.time()
     modelo = fabrica()
     ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -196,6 +206,7 @@ def fase(ctx, muestra, filas, anios_eval, algoritmos, seleccion, nombre, rehacer
                 dir_modelos / f"{algoritmo}_{regimen}.joblib", rehacer,
                 lambda a=algoritmo, r=regimen, e=extra: modelos.entrenar(a, r, muestra, ctx, filas=filas, **e),
                 vigente=lambda m, e=extra["excluir"], a=ajuste: modelo_vigente(m, ctx, e, ajuste_gbm=a))
+            entrenados[f"{algoritmo}_{regimen}"].alinear_columnas(ctx.constructor.nombres("operativo"))
             nuevos.append(nuevo)
     provincia, nuevo = entrenar_o_cargar(dir_modelos / "provincia.joblib", rehacer,
                                          lambda: modelos.entrenar_provincia(muestra, ctx, filas=filas),
@@ -237,6 +248,7 @@ def ablacion(ctx, muestra, filas, seleccion, rehacer):
             lambda e=excluir: modelos.entrenar("gbm", "operativo", muestra, ctx, filas=filas, excluir=e,
                                                n_iter=seleccion["operativo"]["n_iter"], **seleccion["parametros"]),
             vigente=lambda m, e=excluir: modelo_vigente(m, ctx, e, ajuste_gbm=firma_gbm(seleccion, "operativo")))
+        entrenados[f"sin_{grupo}"].alinear_columnas(ctx.constructor.nombres("operativo"))
         nuevos.append(nuevo)
     if not rehacer and not any(nuevos) and flujo.predicciones_vigentes(dir_pred, ctx.notas["huella"], entrenados):
         print("  predicciones de la ablación ya calculadas")

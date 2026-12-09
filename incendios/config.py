@@ -66,3 +66,6 @@ ZONAS = {
                              "Tiquipaya", "Vinto", "Sipesipe"],
 }
 ZONA_RESTO = "Valles, Cono Sur y Andina"
+
+# Fracción urbana mínima que dibuja el contorno cartográfico del visor.
+UMBRAL_CONTORNO_URBANO = 0.40

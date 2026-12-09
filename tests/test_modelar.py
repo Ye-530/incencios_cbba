@@ -122,3 +122,13 @@ def test_modelo_guardado_respeta_la_configuracion_del_gbm(ctx_sintetico, cambio)
     modelo = SimpleNamespace(info={**firma, "huella": ctx_sintetico.notas["huella"]})
     assert modelar.modelo_vigente(modelo, ctx_sintetico, ajuste_gbm=firma)
     assert not modelar.modelo_vigente(modelo, ctx_sintetico, ajuste_gbm={**firma, **cambio})
+
+
+def test_puntuar_con_otras_columnas_de_contexto_preserva_las_probabilidades(ctx_sintetico, muestra_sintetica):
+    modelo = modelos.entrenar("gbm", "operativo", muestra_sintetica, ctx_sintetico, rapido=True)
+    X = muestra_sintetica["X"][:50]
+    antes = modelo.puntaje(X)
+    nombres = ["capa_cartografica", *ctx_sintetico.constructor.nombres("operativo")]
+    ampliada = np.column_stack([np.zeros(len(X), dtype=X.dtype), X])
+    modelo.alinear_columnas(nombres)
+    np.testing.assert_array_equal(antes, modelo.puntaje(ampliada))

@@ -281,7 +281,7 @@ def test_la_huella_anotada_dice_si_hay_que_reentrenar(ctx, tmp_path):
     flujo.anotar_huella(tmp_path, huella)
     assert not flujo.datos_cambiaron(tmp_path, huella)
     assert not flujo.datos_cambiaron(tmp_path, dict(huella, focos_hasta="2030-01-01"))   # focos nuevos: no
-    assert flujo.datos_cambiaron(tmp_path, dict(huella, capas=["quemas"]))
+    assert not flujo.datos_cambiaron(tmp_path, dict(huella, capas=["quemas"]))  # sólo contexto en el protocolo vigente
     assert flujo.datos_cambiaron(tmp_path, dict(huella, clima="clima_era5land_diario.csv.gz"))
     assert flujo.datos_cambiaron(tmp_path, dict(huella, variables=huella["variables"] + ["otra"]))    # código nuevo
     assert flujo.datos_cambiaron(tmp_path, dict(huella, satelites=["NOAA-20 2018-04-01–"]))
@@ -448,3 +448,30 @@ def test_worldcover_solo_invalida_modelos_que_la_usan():
     assert flujo.cambios_para_modelo(SimpleNamespace(variables=["ent_arbol"]), inicial, actual)
     actual["insumos_entrenamiento"]["teselas"]["DEM.tif"] = "c"
     assert flujo.cambios_para_modelo(SimpleNamespace(variables=["elev_media"]), inicial, actual)
+
+
+def test_una_capa_solo_invalida_los_modelos_que_la_utilizan():
+    from types import SimpleNamespace
+    def huella(firma):
+        return {"capas": ["cobertura"], "variables": ["mb_bosque", "elev_media"],
+                "insumos_entrenamiento": {"capas_y_limites": {"cobertura.npz": firma, "limite.geojson":"a"}}}
+    antes, despues = huella("1"), huella("2")
+    assert flujo.cambios_para_modelo(SimpleNamespace(variables=["mb_bosque"]), antes, despues)
+    assert not flujo.cambios_para_modelo(SimpleNamespace(variables=["elev_media"]), antes, despues)
+    despues["insumos_entrenamiento"]["capas_y_limites"]["limite.geojson"] = "b"
+    assert flujo.cambios_para_modelo(SimpleNamespace(variables=["elev_media"]), antes, despues)
+
+
+def test_firma_capa_usa_solo_los_anios_que_entran_en_la_muestra():
+    from incendios.capas import Capa
+    from incendios import config
+    ultimo = config.ANIOS_PRUEBA[1] - 1
+    datos = np.ones((2, 2, 2), dtype="float32")
+    capa = Capa("cobertura", [ultimo, ultimo+1], {"bosque":datos}, {}, {})
+    datos[0, 0, 0] = -0.0
+    firma = flujo.firma_capa_entrenamiento(capa)
+    datos[0, 0, 0] = 0.0
+    datos[1] = 0
+    assert flujo.firma_capa_entrenamiento(capa) == firma
+    datos[0] = 0
+    assert flujo.firma_capa_entrenamiento(capa) != firma

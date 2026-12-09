@@ -241,3 +241,27 @@ def test_reintento_complementa_estacional_sin_reescribirla(tmp_path, monkeypatch
     lineas = registro.read_text(encoding="utf8").splitlines(keepends=True)
     assert lineas[0] == anterior and len(lineas) == 2
     assert json.loads(lineas[1])["modo"] == "operativo"
+
+
+def test_operativo_pendiente_actualiza_seguimiento_y_visor(tmp_path, monkeypatch, capsys):
+    from types import SimpleNamespace
+    import pandas as pd
+    from incendios.pasos import semana
+    from incendios.rutas import Rutas
+    rutas = Rutas.en(tmp_path)
+    rutas.semanal.mkdir(parents=True)
+    (rutas.semanal / "registro.jsonl").write_text('{"semana":"2026-12-07","modo":"estacional"}\n')
+    ctx = SimpleNamespace(rutas=rutas)
+    monkeypatch.setattr(semana, "motivo_para_reentrenar", lambda c: None)
+    def pendiente(*args, **kwargs):
+        assert kwargs["complementar"]
+        raise ValueError("clima sin publicar")
+    monkeypatch.setattr(semana, "predecir_semana", pendiente)
+    llamadas = []
+    monkeypatch.setattr(semana.evaluacion, "seguimiento_archivado", lambda c: pd.DataFrame({"semana":[]}))
+    monkeypatch.setattr(semana, "regenerar_visor", lambda c: llamadas.append(c))
+    lunes = date(2026,12,7)
+    args = SimpleNamespace(no_reentrenar=False, sin_visor=False)
+    assert semana.emitir_y_actualizar(ctx, lunes, lunes, {}, args) == 2
+    assert (rutas.tablas / "seguimiento_mapas_archivados.csv").is_file() and llamadas == [ctx]
+    assert "operativa pendiente" in capsys.readouterr().out

@@ -11,7 +11,7 @@ import pandas as pd
 from scipy.ndimage import distance_transform_edt
 
 from . import config, focos as mod_focos
-from .capas import CapasExtra
+from .capas import CapasExtra, DESFASE, GRUPOS_CAPAS, ORIGEN
 from .clima import ClimaSemanal, cargar_clima, pesos_idw
 from .malla import malla_cochabamba, rasterizar_capas, rasterizar_geometria
 from .muestreo import muestrear
@@ -42,24 +42,51 @@ def claves_distintas(una, otra):
             and _de_huella(una, k) != _de_huella(otra, k)]
 
 
-def cambios_para_modelo(modelo, anterior, actual):
-    """Las teselas WorldCover sólo condicionan ajustes que reciben sus predictores."""
-    if not hasattr(modelo, "variables") or set(modelo.variables).intersection(COBERTURA):
-        return claves_distintas(anterior, actual)
+def huella_de_variables(huella, variables):
+    """Conserva los insumos comunes y sólo las capas que alimentan estas columnas."""
+    variables = set(variables)
+    ignoradas = {ORIGEN[g] for g, columnas in GRUPOS_CAPAS.items() if variables.isdisjoint(columnas)}
+    archivos_ignorados = {f"{c}.npz" for c in ignoradas}
+    sin_worldcover = variables.isdisjoint(COBERTURA)
 
-    def usadas(huella):
-        filtrada = dict(huella)
-        def terreno(nombres):
-            return [n for n in nombres if not n.startswith("ESA_WorldCover_")]
-        if "teselas" in huella:
-            filtrada["teselas"] = terreno(huella["teselas"])
-        insumos = huella.get("insumos_entrenamiento", {})
+    def tesela_usada(nombre):
+        return not (sin_worldcover and nombre.startswith("ESA_WorldCover_"))
+
+    filtrada = dict(huella)
+    if "variables" in huella:
+        filtrada["variables"] = [v for v in huella["variables"] if v in variables]
+    if "capas" in huella:
+        filtrada["capas"] = [n for n in huella["capas"] if n not in ignoradas]
+    if "teselas" in huella:
+        filtrada["teselas"] = [n for n in huella["teselas"] if tesela_usada(n)]
+    if "insumos_entrenamiento" in huella:
+        insumos = dict(huella["insumos_entrenamiento"])
         if "teselas" in insumos:
-            teselas = insumos["teselas"]
-            filtrada["insumos_entrenamiento"] = dict(insumos, teselas={n: teselas[n] for n in terreno(teselas)})
-        return filtrada
+            insumos["teselas"] = {n: v for n, v in insumos["teselas"].items() if tesela_usada(n)}
+        if "capas_y_limites" in insumos:
+            insumos["capas_y_limites"] = {n: v for n, v in insumos["capas_y_limites"].items()
+                                          if n not in archivos_ignorados}
+        filtrada["insumos_entrenamiento"] = insumos
+    return filtrada
 
-    return claves_distintas(usadas(anterior), usadas(actual))
+
+def cambios_para_modelo(modelo, anterior, actual):
+    columnas = getattr(modelo, "variables", None)
+    if columnas is None and getattr(modelo, "nombre", "") != "provincia":
+        return claves_distintas(anterior, actual)
+    return claves_distintas(huella_de_variables(anterior, columnas or []), huella_de_variables(actual, columnas or []))
+
+
+def cambios_corrida(anterior, actual):
+    # La selección, las predicciones y su evaluación comparten el protocolo causal.
+    if any(h.get("preparacion") != config.VERSION_PREPARACION for h in (anterior, actual)):
+        return claves_distintas(anterior, actual)
+    grupos = dict(GRUPOS_CAPAS, cobertura=COBERTURA)
+    excluidas = {v for g in config.GRUPOS_SIN_EDICION_HISTORICA for v in grupos[g]}
+
+    def utilizadas(h):
+        return huella_de_variables(h, set(h.get("variables", [])) - excluidas)
+    return claves_distintas(utilizadas(anterior), utilizadas(actual))
 
 
 def huellas_distintas(una, otra):
@@ -76,7 +103,7 @@ def datos_cambiaron(carpeta, huella):
     ruta = Path(carpeta) / "huella.json"
     if not ruta.exists():
         return True
-    return huellas_distintas(json.loads(ruta.read_text(encoding="utf-8")), huella)
+    return bool(cambios_corrida(json.loads(ruta.read_text(encoding="utf-8")), huella))
 
 
 def anotar_huella(carpeta, huella):
@@ -104,7 +131,7 @@ def predicciones_vigentes(carpeta, huella, nombres):
     if not ruta.exists():
         return False
     anotada = json.loads(ruta.read_text(encoding="utf-8"))
-    return not claves_distintas(anotada, huella) and all(k in anotada for k in _CLAVES_NUEVAS)
+    return not cambios_corrida(anotada, huella) and all(k in anotada for k in _CLAVES_NUEVAS)
 
 
 def capas_activadas():
@@ -226,6 +253,26 @@ def cargar_estaticas(malla, rutas, verboso=True, *, firma_teselas=None, historic
     return est
 
 
+def firma_capa_entrenamiento(capa):
+    """Firma valores, años y malla hasta el último año utilizable en la tabla minable."""
+    firma = hashlib.sha256(json.dumps(capa.meta.get("malla"), sort_keys=True).encode())
+    hasta = config.ANIOS_PRUEBA[1] - DESFASE.get(capa.nombre, 0)
+
+    def incorporar(clave, valores):
+        matriz = np.array(valores, dtype="<f4", order="C", copy=True)
+        matriz[matriz == 0] = 0.0
+        matriz[np.isnan(matriz)] = np.nan
+        firma.update(json.dumps([clave, matriz.shape]).encode())
+        firma.update(matriz.tobytes(order="C"))
+    for clave, matriz in sorted(capa.estaticas.items()):
+        incorporar(clave, matriz)
+    for anio in capa.anios:
+        if anio <= hasta:
+            for clave in sorted(capa.anuales):
+                incorporar([clave, anio], capa.anual(clave, anio))
+    return firma.hexdigest()
+
+
 def _firma_espacial(ruta):
     if ruta.suffix != ".geojson":
         return sha256_archivo(ruta)
@@ -332,10 +379,11 @@ def cargar_todo(rutas=None, malla=None, verboso=True, *, historico=False):
     extra = CapasExtra.desde_carpeta(rutas.capas, malla) if capas_activadas() else None
     if insumos:
         espaciales = [geo / f"cochabamba_{zona}.geojson" for zona in ("limite", "municipios", "provincias")]
-        if extra:
-            espaciales.extend(rutas.capas / f"{nombre}.npz" for nombre in sorted(extra.capas))
         insumos["insumos_entrenamiento"]["teselas"] = dict(json.loads(firma_teselas))
         insumos["insumos_entrenamiento"]["capas_y_limites"] = {p.name: _firma_espacial(p) for p in espaciales}
+        if extra:
+            insumos["insumos_entrenamiento"]["capas_y_limites"].update(
+                {f"{n}.npz": firma_capa_entrenamiento(c) for n, c in extra.capas.items()})
     # focos por día (para el fuego de los últimos días antes de cada lunes)
     diarios = pd.DataFrame({"dia": (vegetacion["fecha"].dt.normalize() - pd.Timestamp(EPOCA)).dt.days.to_numpy(),
                             "celda": vegetacion["celda"].to_numpy()}).drop_duplicates()
@@ -548,7 +596,7 @@ def cargar_muestra(carpeta, ctx=None, *, mmap_mode=None):
             f"que ya no están: {sorted(antes - ahora)[:6]}). Cambiaron las capas o el clima: vuelva a "
             f"ejecutar: python -m incendios preparar")
     if ctx is not None and huellas_distintas(info["notas"].get("huella", {}), ctx.notas["huella"]):
-        raise ValueError("La muestra corresponde a otra preparación. Ejecute python -m incendios preparar.")
+        raise ValueError("La muestra tiene otros insumos, variables o versión de preparación. Ejecute python -m incendios preparar.")
     exigir_contenido(carpeta / "muestra_X.npy", carpeta / "muestra_meta.npz")
     muestra = {"X": np.load(carpeta / "muestra_X.npy", mmap_mode=mmap_mode), "tasa_neg": info["tasa_neg"]}
     with np.load(carpeta / "muestra_meta.npz") as meta:

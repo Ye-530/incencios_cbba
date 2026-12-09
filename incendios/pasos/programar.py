@@ -23,18 +23,22 @@ DIAS_CRON = {"SUN": 0, "MON": 1, "TUE": 2, "WED": 3, "THU": 4, "FRI": 5, "SAT": 
 
 
 def comando_semana(python=None):
-    return [python or sys.executable, "-m", "incendios", "semana", "--registro"]
+    return [python or sys.executable, "-m", "incendios", "semana", "--registro", "--solo-pendiente"]
 
 
 def orden_windows(hora, dia, python=None):
     """Orden de schtasks que crea (o reemplaza) la tarea semanal."""
+    horas_restantes = 23 - int(hora.split(":")[0])
+    repeticion = ["/RI", "120", "/DU", f"{min(12, horas_restantes):02}:59"] if horas_restantes >= 2 else []
     return ["schtasks", "/Create", "/F", "/SC", "WEEKLY", "/D", dia, "/ST", hora, "/TN", NOMBRE_TAREA,
-            "/TR", subprocess.list2cmdline(comando_semana(python))]
+            *repeticion, "/TR", subprocess.list2cmdline(comando_semana(python))]
 
 
 def linea_cron(hora, dia, python=None):
     horas, minutos = (int(x) for x in hora.split(":"))
-    return f"{minutos} {horas} * * {DIAS_CRON[dia]} {shlex.join(comando_semana(python))}"
+    # Sólo dentro del día configurado, sin desplazar una emisión al lunes siguiente.
+    intentos = ",".join(str(h) for h in range(horas, min(24, horas + 13), 2))
+    return f"{minutos} {intentos} * * {DIAS_CRON[dia]} {shlex.join(comando_semana(python))}"
 
 
 def proyecto_instalado(python=None):

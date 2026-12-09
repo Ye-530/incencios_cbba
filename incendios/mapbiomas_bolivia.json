@@ -49,5 +49,49 @@
       34
     ]
   },
-  "referencia": "https://bolivia.mapbiomas.org/downloads/assets-en-google-earth-engine/"
+  "referencia": "https://bolivia.mapbiomas.org/downloads/assets-en-google-earth-engine/",
+  "colecciones": [
+    {
+      "desde": 1985,
+      "prefijo": "collection_3",
+      "version": "v2"
+    },
+    {
+      "desde": 2025,
+      "prefijo": "collection_4",
+      "version": "v1"
+    }
+  ],
+  "leyenda_coleccion4": "https://bolivia.mapbiomas.org/wp-content/uploads/sites/5/2026/09/Leyenda_Code_Bolivia_Col4.pdf",
+  "grupos_coleccion4": {
+    "natural": [
+      10,
+      11,
+      12,
+      13,
+      66,
+      81,
+      82,
+      29,
+      63,
+      77
+    ],
+    "agricultura": [
+      14,
+      18,
+      39,
+      72,
+      40
+    ],
+    "no_vegetado": [
+      22,
+      23,
+      24,
+      25,
+      30,
+      61,
+      68,
+      92
+    ]
+  }
 }

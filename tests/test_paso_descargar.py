@@ -173,3 +173,85 @@ def test_firms_sustituye_provisionales_aunque_ya_llego_al_corte(tmp_path, monkey
     assert destino.read_bytes() == anterior
     assert consultas == [("VIIRS_SNPP_SP", date(2026, 8, 31), date(2026, 9, 1)),
                          ("VIIRS_SNPP_SP", date(2026, 9, 1), date(2026, 9, 1))]
+
+
+def test_firms_conserva_pasadas_ausentes_y_prioriza_estandar(tmp_path, monkeypatch):
+    destino = tmp_path / "anual.csv"
+    dia = "2026-08-06"
+    previo = pd.DataFrame({"acq_date": dia, "satellite": "N", "daynight": ["N","D","D"],
+                           "acq_time": [506,1734,1919], "latitude": [-17.,-17.,-18.],
+                           "longitude": -66., "type": 0, "version": "2.0NRT"})
+    previo.to_csv(destino, index=False)
+    parcial = previo.iloc[[1]].assign(version="2", acq_time=1736, type=2)
+    monkeypatch.setattr(dd, "bajar_periodo", lambda *args: parcial)
+    args = (destino, "k", {"VIIRS_SNPP_SP": (dia, dia)}, "VIIRS_SNPP", date(2026,8,6), date(2026,8,6))
+    dd.completar_archivo_focos(*args)
+    tabla = pd.read_csv(destino)
+    assert tabla.acq_time.tolist() == [506, 1736, 1919]
+    assert tabla.type.tolist() == [0, 2, 0]
+    anterior = destino.read_bytes()
+    assert dd.completar_archivo_focos(*args) == 0 and destino.read_bytes() == anterior
+    pd.testing.assert_frame_equal(tabla, pd.read_csv(destino))
+
+
+def test_descargar_teselas_respeta_fuentes_existentes(tmp_path, monkeypatch):
+    rutas = Rutas.en(tmp_path)
+    rutas.relieve_bajado.mkdir(parents=True, exist_ok=True)
+    (rutas.relieve_bajado / "altitud.tif").write_bytes(b"existente")
+    monkeypatch.setattr(dd.descargas, "teselas_dem", lambda *a: ["altitud"])
+    monkeypatch.setattr(dd.descargas, "teselas_worldcover", lambda *a: ["suelo"])
+    monkeypatch.setattr(dd.descargas, "url_worldcover", lambda n: n)
+    pedidos = []
+    monkeypatch.setattr(dd, "bajar", lambda url, ruta, **kw: pedidos.append(ruta) or b"tesela")
+    dd.descargar_teselas(rutas, MALLA, MASCARA)
+    assert pedidos == [rutas.cobertura_bajada / "suelo.tif"]
+
+
+def test_snpp_fuera_de_servicio_no_impide_actualizar_noaa20(tmp_path, monkeypatch):
+    rutas = Rutas.en(tmp_path)
+    monkeypatch.setattr(dd, "disponibilidad_firms", lambda clave: {"VIIRS_SNPP_SP":("2012-01-01","2026-09-01"),
+                         "VIIRS_NOAA20_NRT":("2026-09-01","2026-12-07")})
+    pedidos = []
+    def actualizar(destino, clave, disponible, prefijo, desde, hasta, **kwargs):
+        pedidos.append(prefijo)
+        if prefijo == "VIIRS_SNPP":
+            raise RuntimeError("fuente temporalmente sin respuesta")
+        return 0
+    monkeypatch.setattr(dd, "completar_archivo_focos", actualizar)
+    assert dd.descargar_focos(rutas, "k", hoy=date(2026,12,7)) is False
+    assert pedidos == ["VIIRS_SNPP", "VIIRS_NOAA20"]
+
+
+def test_tesela_en_lfs_no_se_cuenta_como_descargada(tmp_path, monkeypatch):
+    rutas = Rutas.en(tmp_path)
+    rutas.relieve_bajado.mkdir(parents=True)
+    (rutas.relieve_bajado / "relieve.tif").write_text("version https://git-lfs.github.com/spec/v1\n")
+    monkeypatch.setattr(dd.descargas, "teselas_dem", lambda *a: ["relieve"])
+    monkeypatch.setattr(dd.descargas, "teselas_worldcover", lambda *a: [])
+    monkeypatch.setattr(dd.descargas, "url_dem", lambda n: n)
+    def caida(*args, **kwargs):
+        raise RuntimeError("sin red")
+    monkeypatch.setattr(dd, "bajar", caida)
+    assert dd.descargar_teselas(rutas, MALLA, MASCARA) is False
+
+
+def test_snpp_cerrado_se_revisa_si_avanza_el_producto_estandar_o_si_se_pide(tmp_path, monkeypatch):
+    rutas = Rutas.en(tmp_path)
+    catalogo = {"VIIRS_SNPP_SP":("2012-01-01","2026-09-01"), "VIIRS_SNPP_NRT":("2026-09-02","2026-11-02"),
+                "VIIRS_NOAA20_NRT":("2026-09-01","2026-12-07")}
+    monkeypatch.setattr(dd, "disponibilidad_firms", lambda clave: catalogo)
+    pedidos = []
+    def actualizar(destino, clave, disponible, prefijo, desde, hasta, **kw):
+        destino.touch()
+        pedidos.append(prefijo)
+        return 0
+    monkeypatch.setattr(dd, "completar_archivo_focos", actualizar)
+    args = (rutas, "k")
+    hoy = date(2026,12,7)
+    dd.descargar_focos(*args, hoy=hoy)
+    dd.descargar_focos(*args, hoy=hoy)
+    assert pedidos.count("VIIRS_SNPP") == 1 and pedidos.count("VIIRS_NOAA20") == 2
+    catalogo["VIIRS_SNPP_SP"] = ("2012-01-01","2026-10-01")
+    dd.descargar_focos(*args, hoy=hoy)
+    dd.descargar_focos(*args, hoy=hoy, revisar_estandar=True)
+    assert pedidos.count("VIIRS_SNPP") == 3

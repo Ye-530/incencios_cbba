@@ -2,13 +2,13 @@
  "celdas_departamento": 185072,
  "area_km2": 54391,
  "detecciones_archivo_usuario": 86609,
- "detecciones_vegetacion_depto": 83568,
+ "detecciones_vegetacion_depto": 83584,
  "fuentes_de_calor_fijas": {
   "regla": "10 o más semanas con detección y al menos 80% de detecciones nocturnas",
   "celdas": 10,
   "celdas_en_departamento": 8,
-  "detecciones_retiradas": 270,
-  "celdas_semana_retiradas_en_departamento": 167
+  "detecciones_retiradas": 271,
+  "celdas_semana_retiradas_en_departamento": 168
  },
  "periodo_focos": [
   "2012-01-20",
@@ -16,14 +16,14 @@
  ],
  "pct_focos_tropico": 79.9,
  "celdas_con_fuego_alguna_vez_pct": 20.0,
- "celda_semanas_positivas": 69341,
+ "celda_semanas_positivas": 69355,
  "tasa_celda_semana_pct": 0.0482,
  "concentracion": {
   "top_1pct_celdas": 17.8,
   "top_5pct_celdas": 52.6,
   "top_10pct_celdas": 76.7
  },
- "dias_sin_satelite": 68,
+ "dias_sin_satelite": 66,
  "rachas_sin_satelite": [
   [
    "2014-01-25",
@@ -112,8 +112,8 @@
   ],
   [
    "2026-08-03",
-   "2026-08-05",
-   3
+   "2026-08-03",
+   1
   ]
  ],
  "semanas_con_pocos_dias": [

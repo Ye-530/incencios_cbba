@@ -13,4 +13,4 @@ Para ejecutar las celdas con matrices grandes, recupere los archivos con `git lf
 
 En la fase de modelado, [aporte de seis capas territoriales](04_modelado/04_aporte_capas_territoriales.ipynb) compara una incorporación por vez e incluye un control con cartografía vial anterior al entrenamiento.
 
-La copia de referencia del [mapa emitido el 23 de noviembre de 2026](../reports/semanal/2026-11-23/) se conserva junto al registro semanal. El cuaderno de despliegue puede reproducirlo con los insumos de `versiones/emision_2026-11-23/`. Su salida de comprobación queda en `reports/mapas/historico/` como archivo local.
+La copia de referencia del [mapa de la semana del 23 de noviembre de 2026, emitido el miércoles 25](../reports/semanal/2026-11-23/) se conserva junto al registro semanal. El cuaderno de despliegue puede reproducirlo con los insumos de `versiones/emision_2026-11-23/`. Su salida de comprobación queda en `reports/mapas/historico/` como archivo local.

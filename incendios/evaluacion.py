@@ -34,6 +34,20 @@ def cargar_predicciones(carpeta):
     return {**matrices, "pred": puntajes}
 
 
+def entradas_emision(registro):
+    if not registro.is_file():
+        return []
+    entradas = []
+    for numero, linea in enumerate(registro.read_text(encoding="utf8").splitlines(), 1):
+        if not linea.strip():
+            continue
+        entrada = json.loads(linea)
+        if not isinstance(entrada, dict) or not {"semana", "modo"} <= entrada.keys():
+            raise ValueError(f"Entrada incompleta en {registro.name}, línea {numero}")
+        entradas.append(entrada)
+    return entradas
+
+
 def seguimiento_archivado(ctx):
     """Contrasta el GeoTIFF guardado con detecciones posteriores al cierre de la semana."""
     from PIL import Image
@@ -41,25 +55,30 @@ def seguimiento_archivado(ctx):
     from .tiempo import semana_de_fecha
 
     registro = ctx.rutas.semanal / "registro.jsonl"
-    emisiones = {}
-    if registro.exists():
-        for linea in registro.read_text(encoding="utf8").splitlines():
-            entrada = json.loads(linea)
-            emisiones[entrada["semana"], entrada["modo"]] = entrada
+    emisiones = {(e["semana"], e["modo"]): e for e in entradas_emision(registro)}
     filas = []
     for carpeta, origen in ((ctx.rutas.semanal, "Archivo semanal"), (ctx.rutas.semanal / "complementos", "Complemento semanal"), (ctx.rutas.mapas / "actual", "Reconstrucción")):
-        for ruta in sorted(carpeta.glob("*/*_probabilidad.tif")):
+        mapas = set(carpeta.glob("*/*_probabilidad.tif"))
+        mapas.update(r.with_name(r.stem + "_probabilidad.tif") for r in carpeta.glob("*/riesgo_*.json"))
+        for ruta in sorted(mapas):
             semana = semana_de_fecha(ruta.parent.name)
             if not semana_completa(ctx, semana) or not ctx.semana_valida(semana):
                 continue
-            resumen = json.loads(ruta.with_name(ruta.name.replace("_probabilidad.tif", ".json")).read_text(encoding="utf8"))
-            with Image.open(ruta) as imagen:
-                raster = np.asarray(imagen)
-            if raster.shape != ctx.malla.forma:
-                raise ValueError(f"GeoTIFF de otra malla: {ruta.name}")
-            prob = raster.ravel()[ctx.idx]
-            if not np.isfinite(prob).all() or np.any((prob < 0) | (prob > 1)):
-                raise ValueError(f"Probabilidades inválidas en {ruta.name}")
+            try:
+                exigir_contenido(ruta)
+                resumen = json.loads(ruta.with_name(ruta.name.replace("_probabilidad.tif", ".json")).read_text(encoding="utf8"))
+                with Image.open(ruta) as imagen:
+                    raster = np.asarray(imagen)
+                if raster.shape != ctx.malla.forma:
+                    raise ValueError(f"GeoTIFF de otra malla: {ruta.name}")
+                prob = raster.ravel()[ctx.idx]
+                if not np.isfinite(prob).all() or np.any((prob < 0) | (prob > 1)):
+                    raise ValueError(f"Probabilidades inválidas en {ruta.name}")
+                if not resumen.get("modo"):
+                    raise ValueError("falta el modo en el resumen")
+            except (OSError, ValueError) as error:
+                print(f"Seguimiento omitido para {ruta.name}: {error}")
+                continue
             y = ctx.constructor.etiquetas(semana)
             positivas = int(y.sum())
             aciertos = metricas.positivos_esperados_en_top(y, prob, .05 * len(y))
@@ -68,10 +87,11 @@ def seguimiento_archivado(ctx):
             preparacion = entrada.get("preparacion") or resumen.get("preparacion") or "sin registrar"
             filas.append({"semana": ruta.parent.name, "origen": origen, "emitido": emitido, "modo": resumen["modo"],
                           "preparacion": preparacion, "modelo": entrada.get("modelo") or resumen.get("modelo") or "sin registrar",
+                          "modelo_sha256": entrada.get("modelo_sha256") or resumen.get("modelo_sha256"),
                           "dias_desde_lunes": (pd.Timestamp(emitido).date() - pd.Timestamp(ruta.parent.name).date()).days if emitido else None,
                           "esperadas": float(prob.sum(dtype=np.float64)), "observadas": positivas,
                           "captura_5": float(aciertos / positivas) if positivas else np.nan})
-    return pd.DataFrame(filas, columns=["semana", "origen", "emitido", "modo", "preparacion", "modelo", "dias_desde_lunes", "esperadas", "observadas", "captura_5"])
+    return pd.DataFrame(filas, columns=["semana", "origen", "emitido", "modo", "preparacion", "modelo", "modelo_sha256", "dias_desde_lunes", "esperadas", "observadas", "captura_5"])
 
 
 def filtrar(p, celdas=None, semanas=None):

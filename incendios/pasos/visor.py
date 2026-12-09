@@ -190,7 +190,7 @@ def mapa_cobertura_anual(ruta, malla, anios):
     mapas, vegetacion = {}, {}
     for anio in sorted({max((a for a in capa.anios if a <= y), default=0) for y in anios} - {0}):
         fracciones = np.stack([capa.anual(clase, anio) for clase in clases])
-        validas = np.isfinite(fracciones).all(axis=0) & (fracciones.sum(axis=0) > 0)
+        validas = np.isfinite(fracciones).all(axis=0) & np.isclose(fracciones.sum(axis=0), 1, atol=.01, rtol=0)
         codigo = np.where(fracciones.max(axis=0) > .5, fracciones.argmax(axis=0), len(clases))
         mapas[str(anio)] = png_b64(np.where(validas, codigo, 255).astype(np.uint8))
         natural = fracciones[0] + fracciones[1]
@@ -268,7 +268,7 @@ def generar(ctx, solo_contenido=None):
     est = flujo.cargar_estaticas(ctx.malla, ctx.rutas, verboso=False)
     tablas = ctx.rutas.tablas
     resumen = json.loads((tablas / "evaluacion_resumen.json").read_text(encoding="utf-8"))
-    evaluacion_vigente = bool(resumen.get("huella")) and not flujo.claves_distintas(resumen["huella"], ctx.notas["huella"])
+    evaluacion_vigente = bool(resumen.get("huella")) and not flujo.cambios_corrida(resumen["huella"], ctx.notas["huella"])
     if not evaluacion_vigente:
         print("  AVISO: las métricas de reports/tablas/evaluacion_resumen.json son de otra corrida (otra preparación, "
               "otros datos o un `evaluar` anterior): el panel «Qué tan bien acierta» y las frecuencias por clase del "
@@ -297,8 +297,10 @@ def generar(ctx, solo_contenido=None):
     for anio in futuros:
         for semana in semanas_de_anio(anio):
             r = prediccion.predecir(ctx, str(inicio_semana(semana)), "estacional", modelo=modelo)
+            observadas = (ctx.constructor.etiquetas(semana)
+                          if actualizacion.semana_completa(ctx, semana) and ctx.semana_valida(semana) else None)
             series.setdefault(f"estacional_{anio}", []).append(
-                entrada_semana(ctx, semana, r["prob"], aviso=r["avisos"][0] if r["avisos"] else None))
+                entrada_semana(ctx, semana, r["prob"], observadas=observadas, aviso=r["avisos"][0] if r["avisos"] else None))
         print(f"  estacional {anio}: calendario de {len(series[f'estacional_{anio}'])} semanas")
 
     # 3) seguimiento: el modelo operativo final, semana a semana, después de los años de prueba
@@ -313,7 +315,7 @@ def generar(ctx, solo_contenido=None):
         for semana in [s for s in actualizacion.semanas_operativas(ctx, config.ANIOS_PRUEBA[1] + 1)
                        if s > ultima_de_prueba]:
             r = prediccion.predecir(ctx, str(inicio_semana(semana)), "operativo", modelo=modelo_op)
-            observadas = ctx.constructor.etiquetas(semana) if actualizacion.semana_completa(ctx, semana) else None
+            observadas = ctx.constructor.etiquetas(semana) if actualizacion.semana_completa(ctx, semana) and ctx.semana_valida(semana) else None
             anio = info_semana(semana)["anio"]
             series.setdefault(f"operativo_{anio}", []).append(entrada_semana(
                 ctx, semana, r["prob"], observadas=observadas, aviso=" ".join(r["avisos"]) or None))
@@ -331,6 +333,7 @@ def generar(ctx, solo_contenido=None):
         **cartografia_local(m, ctx.rutas.capas / "osm"),
         **mapa_cobertura_anual(ctx.rutas.capas / "cobertura.npz", m,
                                              {e["anio"] for semanas in series.values() for e in semanas}),
+        "umbral_contorno_urbano": config.UMBRAL_CONTORNO_URBANO,
         "urbano_anual": mapa_urbano_anual(ctx.rutas.capas / "visor" / "urbano.npz", m),
         "medidas": medidas_territorio(ctx, est, caminos, series),
         "variables_despliegue": {modo: inventario_variables(ctx.constructor.grupos(modo), ajuste)

@@ -224,7 +224,7 @@ def test_un_modelo_sin_capas_predice_igual_aunque_ahora_haya_capas(ctx_sintetico
         antes = prediccion.predecir(ctx_sintetico, "2018-09-12", modo, modelo=modelo)
         ahora = prediccion.predecir(ctx_con_capas, "2018-09-12", modo, modelo=modelo)
         assert np.array_equal(antes["prob"], ahora["prob"])
-        assert len(ahora["avisos"]) == 1 and "otros archivos" in ahora["avisos"][0]
+        assert ahora["avisos"] == antes["avisos"]
 
 
 def test_los_modelos_y_sus_versiones_van_a_la_carpeta_models(tmp_path):
@@ -314,3 +314,28 @@ def test_predecir_rechaza_una_preparacion_versionada_distinta(ctx_sintetico, mod
     modelo.info = dict(modelo.info, huella=dict(modelo.info["huella"], preparacion="otra-version"))
     with pytest.raises(prediccion.PreparacionIncompatible):
         prediccion.predecir(ctx_sintetico, "2019-09-11", "operativo", modelo=modelo)
+
+
+def test_complemento_real_conserva_la_emision_y_escribe_el_modelo(ctx_sintetico, modelo_operativo, tmp_path):
+    from dataclasses import replace
+    from datetime import date
+    from incendios.pasos import semana
+    from incendios.rutas import Rutas, sha256_archivo
+
+    ctx = replace(ctx_sintetico, rutas=Rutas.en(tmp_path))
+    inicio = date(2018, 9, 10)
+    emision = ctx.rutas.semanal / str(inicio)
+    emision.mkdir(parents=True)
+    archivo = emision / "mapa.txt"
+    archivo.write_text("original")
+    import joblib
+    modelo = ctx.rutas.modelos / "despliegue/final_operativo.joblib"
+    modelo.parent.mkdir(parents=True)
+    joblib.dump(modelo_operativo, modelo)
+    r, salidas = semana.predecir_semana(ctx, inicio, complementar=True)
+    assert archivo.read_text() == "original"
+    assert salidas["probabilidad_tif"].parent == ctx.rutas.semanal / "complementos" / str(inicio)
+    resumen = json.loads(salidas["resumen_json"].read_text(encoding="utf8"))
+    assert resumen["modelo_sha256"] == sha256_archivo(modelo) and r["modo"] == "operativo"
+    with pytest.raises(FileExistsError):
+        semana.predecir_semana(ctx, inicio, complementar=True)

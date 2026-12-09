@@ -22,7 +22,7 @@ En el visor, la capa de vegetación natural y el contorno urbano se dibujan sobr
 
 El mapa semanal se genera con **boosting operativo**. En 98 semanas de prueba de 2024–2025 localizó el **38,32 %** de las celdas-semana con detección al priorizar el 5 % de la malla por semana. El bosque operativo alcanzó el **39,92 %** en la comparación retrospectiva. Para medir un cambio de algoritmo después de conocer esta prueba hacen falta semanas nuevas. [Comparación y gráfica](notebooks/05_evaluacion/04_evaluacion.ipynb).
 
-En focos nuevos, el boosting operativo capturó el **16,92 %** en prueba, frente al **23,77 %** de la recurrencia y el **26,45 %** del boosting estacional. La ventaja respecto a la recurrencia cambió de signo desde validación. [Comparación semanal](notebooks/05_evaluacion/05_errores_y_calibracion.ipynb).
+En focos nuevos, el boosting operativo capturó el **16,92 %** en prueba, frente al **23,77 %** de la recurrencia y el **26,45 %** del boosting estacional. La diferencia puntual frente a la recurrencia fue positiva en validación, con un intervalo que incluye cero, y negativa en prueba. [Comparación semanal](notebooks/05_evaluacion/05_errores_y_calibracion.ipynb).
 
 La reconstrucción para el 30 de noviembre contiene tres prioridades con actividad diurna recurrente en Quillacollo. [Revisión de las celdas y de la clasificación provisional de FIRMS](docs/experimentos/revision-fuentes-2026-12-03.md).
 
@@ -130,7 +130,7 @@ entrenaron (`models/metadatos/versiones.json`): si `predecir` avisa o falla, ree
 
 ### Recuperación de archivos grandes
 
-Para generar mapas de la versión descargada se necesitan los datos originales, las descargas y los modelos de despliegue. En un clon creado con `GIT_LFS_SKIP_SMUDGE=1`, se pueden recuperar solo esos objetos con `git lfs pull --include="data/raw/**,data/external/**,models/despliegue/**"`. La caché espacial se reconstruye desde las teselas y se valida por contenido. La reproducción de la emisión del 23 de noviembre usa además su carpeta de versiones y el mapa archivado en informes semanales. Para volver a preparar o entrenar sin descargar resultados regenerables, use `python -m incendios entrenar --ablacion --rehacer` con los insumos disponibles. Las matrices de entrenamiento y puntuación se reconstruyen localmente. Una eliminación del árbol actual conserva las versiones almacenadas en el historial remoto.
+Para generar mapas de la versión descargada se necesitan los datos originales, las descargas y los modelos de despliegue. En un clon creado con `GIT_LFS_SKIP_SMUDGE=1`, se pueden recuperar solo esos objetos con `git lfs pull --include="data/raw/**,data/external/**,models/despliegue/**"`. La caché espacial se reconstruye desde las teselas y se valida por contenido. Para contrastar los mapas archivados, recupere sus GeoTIFF con `git lfs pull --include="reports/semanal/**/*.tif,reports/mapas/actual/**/*.tif"`. La reproducción histórica de la semana del 23 de noviembre requiere también `versiones/emision_2026-11-23/**`. Para volver a preparar o entrenar sin descargar resultados regenerables, use `python -m incendios entrenar --ablacion --rehacer` con los insumos disponibles. Las matrices de entrenamiento y puntuación se reconstruyen localmente. Una eliminación del árbol actual conserva las versiones almacenadas en el historial remoto.
 
 ### Predecir
 
@@ -192,6 +192,10 @@ La descarga alimenta el inventario y los experimentos. El modelo operativo incor
 | Caminos | OpenStreetMap, Overpass | distancia a caminos y sendas, densidad de caminos | no necesita |
 | Focos recientes | NASA FIRMS | S-NPP hasta su cierre y NOAA-20 después | `firms.map_key` |
 
+FIRMS actualiza cada satélite por separado. Tras el cierre de S-NPP, la tarea semanal comprueba el avance de su producto estándar. `python -m incendios descargar --que focos` también permite revisar pasadas pendientes si el proveedor corrige datos sin cambiar su última fecha publicada.
+
+La serie de MapBiomas conserva la colección 3 v2 hasta 2024 y usa la colección 4 v1 desde 2025. En esta última, el código 92 corresponde a superficie rocosa. El descargador comprueba la edición y la agrupación de clases de cada año antes de reutilizarlo. Los mapas con una fracción de cobertura incompleta se muestran como «sin dato» en las celdas afectadas. [Leyenda de la colección 4](https://bolivia.mapbiomas.org/wp-content/uploads/sites/5/2026/09/Leyenda_Code_Bolivia_Col4.pdf).
+
 1. Complete `credenciales.json` (si no está, copie `credenciales.ejemplo.json` con ese nombre). Para
    Earth Engine va el **ID del proyecto de Google Cloud** registrado en Earth Engine (por ejemplo
    `pruebas-498417`), no una clave `AIza…`. La MAP_KEY de FIRMS es gratuita:
@@ -229,6 +233,9 @@ En Windows (PowerShell), defina cada variable antes: `$env:INCENDIOS_CAPAS="0"`.
 acepta `auto`, `era5` o `power`.
 
 ## Actualización semanal
+
+La tarea creada con `python -m incendios programar` comprueba cada dos horas durante la jornada programada si sigue pendiente el mapa operativo. Al encontrarlo en el registro, termina antes de descargar. Una primera emisión estacional conserva su fecha y su archivo cuando posteriormente se genera el complemento operativo.
+
 
 ```
 python -m incendios semana

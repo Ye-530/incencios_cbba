@@ -61,7 +61,7 @@ def test_cobertura_urbana_y_natural_segun_anio(tmp_path):
     malla = Malla(0, 1, .5, 2, 1)
     bosque = np.array([[[.2, np.nan]], [[.6, np.nan]]])
     clases = {k: np.zeros_like(bosque) for k in ("pasto", "agricultura", "mosaico", "no_vegetado", "agua")}
-    clases.update(bosque=bosque, natural=np.full_like(bosque, .1))
+    clases.update(bosque=bosque, natural=np.full_like(bosque, .1), agua=1 - bosque - .1)
     ruta = tmp_path / "capa.npz"
     capas.guardar(ruta, "cobertura", malla, [2024, 2025], clases, {})
     mapas = mapa_cobertura_anual(ruta, malla, [2023, 2024, 2027])

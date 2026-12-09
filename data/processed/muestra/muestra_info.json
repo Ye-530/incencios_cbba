@@ -439,10 +439,10 @@
  },
  "notas": {
   "celdas": 185072,
-  "detecciones_recuadro": 169388,
-  "detecciones_vegetacion": 157152,
+  "detecciones_recuadro": 169409,
+  "detecciones_vegetacion": 157166,
   "fuentes_persistentes": 10,
-  "detecciones_en_fuentes": 273,
+  "detecciones_en_fuentes": 271,
   "series_clima": 703,
   "fuente_clima": "ERA5-Land",
   "retraso_clima": 5,
@@ -455,7 +455,7 @@
   },
   "cobertura_dem": 0.9999837900925045,
   "cobertura_landcover": 1.0,
-  "ultima_fecha_focos": "2026-12-01",
+  "ultima_fecha_focos": "2026-12-07",
   "focos_por_satelite": {
    "S-NPP": [
     "2012-01-20",
@@ -463,7 +463,7 @@
    ],
    "NOAA-20": [
     "2026-11-02",
-    "2026-11-30"
+    "2026-12-07"
    ]
   },
   "capas": {
@@ -529,11 +529,11 @@
      "cochabamba_limite.geojson": "c86fcd907fdbe73e8e5d012293cd5659b30b964616f923decec32712b2f0d74c",
      "cochabamba_municipios.geojson": "47bca9c20e4fbe8e0227d50f7b6f120ba89c04b50beea94cbd3c355004b3c16c",
      "cochabamba_provincias.geojson": "24f197446fdb2215c73db11f5c52ed26da651dfc0560f9b8ffabc340b0bab006",
-     "caminos.npz": "9a565b142fe47f5684d2fc1f930b881f36b187b3125ca47b2294b9164a01e579",
-     "cobertura.npz": "049a44977321dfdd47055ef476069634967efb92abcda6d016057144fd2f58fb",
-     "perdida_bosque.npz": "d62c1ba1598ecb6da88f872b346eb89ec86a20dc28e95a34554eb113b7ae09ba",
-     "poblacion.npz": "d7264bf694d9fcd9f9b079ff85a33333de354834f22433f056d3a871b0f8cd1d",
-     "quemas.npz": "f4effd07a7db3a7e2084864d5a2ed49a2cd75766c83ca74dd8bb78badcca496f"
+     "quemas.npz": "b04a291cdc825a4dbe309f8e740b887206e9a0a7125d1429a95d05e38911ef72",
+     "perdida_bosque.npz": "f96c179812689d4f14e77bb2499be8f3e123175e4db3635ce4e90a83e0975c2c",
+     "cobertura.npz": "13f0ef543a8a00c61b0971988a530b44cf4fd7f27222646b901f95392d16a9db",
+     "poblacion.npz": "e58ae192d09c6f1e4736195be10d92f88b97865beb61706fc45d01fc8d2430a5",
+     "caminos.npz": "af41d1f8fc12f7b0b5e91251da968d135cf76259859a9bc2847da2ae81bda78a"
     }
    },
    "preparacion": "historial-causal-v2",
@@ -556,7 +556,7 @@
     "ESA_WorldCover_10m_2021_v200_S21W066_Map.tif",
     "ESA_WorldCover_10m_2021_v200_S21W069_Map.tif"
    ],
-   "focos_hasta": "2026-12-01",
+   "focos_hasta": "2026-12-07",
    "capas": [
     "caminos",
     "cobertura",

@@ -7,10 +7,10 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from .rutas import archivo_modelo, exigir_contenido
+from .rutas import archivo_modelo, exigir_contenido, sha256_archivo
 from . import config, focos as mod_focos
 from .flujo import cargar_todo, cambios_para_modelo
-from .modelos import cargar_ajuste, variables_de_entrenamiento
+from .modelos import cargar_ajuste, variables_nuevas
 from .evaluacion import clases_de_riesgo
 from .geotiff import escribir_geotiff
 from .graficos import CLASES
@@ -57,6 +57,7 @@ def cargar_modelo(dir_modelos, modo):
             f"No se pudo abrir {ruta.name} ({type(error).__name__}). Se guardó con scikit-learn "
             f"{entrenado or 'desconocido'} y aquí hay {sklearn.__version__}. Vuelva a entrenar con "
             f"python -m incendios entrenar, o instale esa versión.") from error
+    modelo.modelo_sha256 = sha256_archivo(ruta)
     modelo.aviso_version = None
     if entrenado and entrenado != sklearn.__version__:
         modelo.aviso_version = (f"El modelo se guardó con scikit-learn {entrenado} y aquí hay "
@@ -107,7 +108,7 @@ def predecir(ctx, fecha, modo="estacional", modelo=None):
         avisos.append(modelo.aviso_version)
     entrenado_con, ahora = getattr(modelo, "info", {}).get("huella"), ctx.notas.get("huella")
     # variables que el código arma ahora y el modelo no conocía (código nuevo, o capas que antes no estaban)
-    nuevas = sorted(set(c.nombres(modo)) - variables_de_entrenamiento(modelo))
+    nuevas = sorted(variables_nuevas(modelo, ctx))
     if not entrenado_con and ahora and ahora.get("preparacion"):
         avisos.append("El modelo no dice con qué datos ni con qué preparación se entrenó: se le dieron las variables "
                       f"de la preparación actual ({ahora['preparacion']}). Si es un modelo anterior, vuelva a entrenar "
@@ -168,7 +169,8 @@ def predecir(ctx, fecha, modo="estacional", modelo=None):
         X = c.matriz(semana, "estacional")
     prob = modelo.probabilidad(X[:, [nombres.index(v) for v in variables]])
     prob = ctx.aplicar_mascara_fuentes(prob, semana)
-    return {"semana": semana, "info": info, "modo": modo, "modelo": getattr(modelo, "nombre", None), "prob": prob,
+    return {"semana": semana, "info": info, "modo": modo, "modelo": getattr(modelo, "nombre", None),
+            "modelo_sha256": getattr(modelo, "modelo_sha256", None), "prob": prob,
             "clase": clases_de_riesgo(prob, config.UMBRALES_CLASES), "avisos": avisos}
 
 
@@ -224,7 +226,7 @@ def guardar_prediccion(ctx, resultado, carpeta, n_top=100):
         "semana_inicio": str(info["inicio"]), "semana_fin": str(info["fin"]),
         "anio_iso": info["anio"], "semana_iso": info["semana_anio"], "modo": modo,
         "preparacion": ctx.notas["huella"].get("preparacion", "histórica"),
-        "modelo": resultado.get("modelo"),
+        "modelo": resultado.get("modelo"), "modelo_sha256": resultado.get("modelo_sha256"),
         "umbrales": list(config.UMBRALES_CLASES),
         "celdas_por_clase": {CLASES[k]: int(cuenta[k]) for k in range(5)},
         "celdas_esperadas_con_fuego": float(resultado["prob"].sum()),

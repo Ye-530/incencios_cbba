@@ -219,7 +219,36 @@ def test_seguimiento_usa_raster_guardado_y_excluye_semanas_abiertas(tmp_path):
                           n_semanas=semana_de_fecha("2026-12-07")+1, semana_valida=lambda s: True,
                           malla=SimpleNamespace(forma=(1,20)), idx=np.arange(20),
                           constructor=SimpleNamespace(etiquetas=lambda s: np.arange(20)==4))
+    registro.update(preparacion="v2", modelo="gbm", modelo_sha256="abc")
+    (rutas.semanal / "registro.jsonl").write_text("\n"+json.dumps(registro)+"\n\n", encoding="utf8")
+    falta = rutas.mapas / "actual" / "2026-11-23"
+    falta.mkdir(parents=True)
+    (falta / "riesgo_operativo_2026-11-23.json").write_text('{"modo":"operativo"}', encoding="utf8")
+    (falta / "riesgo_operativo_2026-11-23_probabilidad.tif").write_text("version https://git-lfs.github.com/spec/v1\n")
     tabla = evaluacion.seguimiento_archivado(ctx)
+    assert tabla.iloc[0].modelo_sha256 == "abc" and tabla.iloc[0].dias_desde_lunes == 0
     assert tabla.semana.tolist() == ["2026-11-30"]
     assert tabla.iloc[0].captura_5 == 1
     assert tabla.iloc[0].emitido == registro["cuando"]
+
+
+def test_tabla_territorial_cuenta_exposicion_y_positivos():
+    from types import SimpleNamespace
+    from incendios.pasos.evaluar import tabla_vegetacion_vias
+    from incendios.tiempo import semana_de_fecha
+    mapas = {"semanas":[semana_de_fecha("2023-09-04"), semana_de_fecha("2023-09-11")],
+             "y":np.array([[1,0,1], [0,0,1]])}
+    suelo = SimpleNamespace(anual=lambda nombre, anio: np.array([[0.,.45,.10]]))
+    tab = tabla_vegetacion_vias(mapas, suelo, np.array([0.,1.,np.nan]), np.arange(3))
+    assert tab.celdas_semana.sum() == 4 and tab.positivas.sum() == 1
+    assert tab.loc[tab.via_en_celda, "positivas_por_1000"].item() == 500
+
+
+def test_tabla_de_focos_nuevos_utiliza_las_dos_particiones():
+    from incendios.pasos.evaluar import tabla_focos_nuevos
+    y = np.eye(20, dtype=bool)[:2]
+    mapas = {"y":y, "nuevo": np.ones_like(y), "pred":{k:y.astype(float) for k in
+             ("gbm_operativo","recurrencia","gbm_estacional")}}
+    t = tabla_focos_nuevos(mapas, mapas)
+    assert t.periodo.tolist() == ["validacion", "prueba"] and (t.positivos_nuevos == 2).all()
+    assert (t.diferencia_pp == 0).all()

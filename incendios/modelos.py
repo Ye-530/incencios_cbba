@@ -103,9 +103,19 @@ def variables_de_entrenamiento(modelo):
     return set(getattr(modelo, "variables", None) or []) | set(info.get("excluidas", []))
 
 
+def variables_nuevas(modelo, ctx):
+    actuales = set(ctx.constructor.nombres(modelo.regimen))
+    nuevas = actuales - variables_de_entrenamiento(modelo)
+    if ((getattr(modelo, "info", {}) or {}).get("huella") or {}).get("preparacion") == config.VERSION_PREPARACION:
+        grupos = ctx.constructor.grupos(modelo.regimen)
+        nuevas.difference_update(v for g in config.GRUPOS_SIN_EDICION_HISTORICA for v in grupos.get(g, []))
+    return nuevas
+
+
 def variables_cambiaron(modelo, ctx):
     """¿El código arma ahora otras variables que las que había cuando se entrenó el modelo?"""
-    return variables_de_entrenamiento(modelo) != set(ctx.constructor.nombres(modelo.regimen))
+    faltantes = set(modelo.variables) - set(ctx.constructor.nombres(modelo.regimen))
+    return bool(faltantes or variables_nuevas(modelo, ctx))
 
 
 def restricciones(variables):
@@ -159,6 +169,10 @@ class ModeloRiesgo:
         self.tasa_neg = tasa_neg          # fracción de negativos que se conservó al muestrear
         self.calibrador = calibrador
         self.info = info or {}
+
+    def alinear_columnas(self, nombres_operativos):
+        """Reubica los predictores por nombre si cambió el orden de las columnas de contexto."""
+        self.columnas = [nombres_operativos.index(v) for v in self.variables]
 
     def _entrada(self, X_operativo):
         if X_operativo.shape[1] == len(self.columnas):     # ya viene solo con sus variables

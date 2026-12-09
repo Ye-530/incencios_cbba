@@ -47,7 +47,7 @@ import pandas as pd
 
 from incendios import actualizacion, caminos, capas, capas_ee, config, credenciales, descargas, era5
 from incendios.rasters import archivos_de
-from incendios.rutas import Rutas
+from incendios.rutas import Rutas, es_puntero_lfs
 from incendios.malla import malla_cochabamba, rasterizar_geometria
 
 AGENTE = {"User-Agent": "IncendiosCochabamba/2.0 (investigacion forestal; oliverzy530@gmail.com)"}
@@ -113,16 +113,20 @@ def descargar_teselas(rutas, malla, mascara):
         (descargas.teselas_worldcover(mascara, malla), rutas.cobertura, rutas.cobertura_bajada,
          descargas.url_worldcover, "referencia histórica WorldCover"),
     )
+    completo = True
     for nombres, fuentes, carpeta, url_de, etiqueta in trabajos:
         carpeta.mkdir(parents=True, exist_ok=True)
-        pendientes = [n for n in nombres if not any((origen / f"{n}.tif").is_file() for origen in fuentes)]
+        pendientes = [n for n in nombres if not any(p.is_file() and not es_puntero_lfs(p)
+                                                  for p in (origen / f"{n}.tif" for origen in fuentes))]
         print(f"Teselas de {etiqueta}: {len(nombres)} necesarias, {len(pendientes)} por descargar")
         for nombre in pendientes:
             try:
                 datos = bajar(url_de(nombre), carpeta / f"{nombre}.tif", timeout=600)
                 print(f"  {nombre}.tif  ({len(datos) / 1e6:.0f} MB)")
             except RuntimeError as error:
+                completo = False
                 print(f"  NO se pudo: {error}")
+    return completo
 
 
 def descargar_clima_power(rutas, malla, mascara):
@@ -257,10 +261,12 @@ def descargar_capas(rutas, malla, cred, autenticar=False):
     carpeta = rutas.capas
     todo_bien = True
     for nombre in capas_ee.CAPAS:
+        producto = nombre
         try:
             ruta = capas_ee.descargar(nombre, malla, carpeta, cliente, verboso=True)
             c = capas.cargar(ruta, malla)
             if nombre == "cobertura":
+                producto = "cartografía urbana"
                 destino = carpeta / "visor" / "urbano.npz"
                 anios = [a for a in c.anios if a >= config.ANIOS_PRUEBA[0]]
                 previa = capas.cargar(destino, malla) if destino.exists() else None
@@ -270,7 +276,7 @@ def descargar_capas(rutas, malla, cred, autenticar=False):
             print(f"  {nombre}: {c.anios[0]}–{c.anios[-1]}  -> {ruta}")
         except Exception as error:  # noqa: BLE001 - que una capa que falle no impida las demás
             todo_bien = False
-            print(f"  {nombre}: NO se pudo ({str(error)[:300]})")
+            print(f"  {producto}: NO se pudo ({str(error)[:300]})")
     return todo_bien
 
 
@@ -350,16 +356,39 @@ def serie_firms(clave, disponible, prefijo, desde, hasta):
     return pd.concat(partes, ignore_index=True) if partes else pd.DataFrame(columns=COLUMNAS_FOCOS)
 
 
-def completar_archivo_focos(destino, clave, disponible, prefijo, desde, hasta):
+def combinar_pasadas(previo, recibidas):
+    """SP prevalece sólo en la pasada cubierta. NRT se fusiona por detección.
+
+    FIRMS redondea las horas de forma diferente en SP y NRT. Sobre Bolivia una
+    pasada dura minutos; dos órbitas de un mismo VIIRS están separadas por más de una hora.
+    """
+    tabla = pd.concat([previo, *recibidas], ignore_index=True).reindex(columns=COLUMNAS_FOCOS)
+    version = tabla["version"].astype("string").str.upper()
+    tabla["version"] = version
+    es_sp = version.notna() & ~version.str.endswith(("NRT", "URT", "RT"), na=False)
+    hora = pd.to_numeric(tabla["acq_time"], errors="raise")
+    minutos = hora // 100 * 60 + hora % 100
+    grupos = [tabla["acq_date"], tabla["satellite"].astype("string").fillna(""), tabla["daynight"].astype("string").fillna("")]
+    conservar = pd.Series(True, index=tabla.index)
+    for indices in tabla.groupby(grupos, sort=False).indices.values():
+        filas = minutos.loc[indices].sort_values()
+        pasadas = filas.diff().gt(30).cumsum()
+        preferir_sp = es_sp.loc[filas.index].groupby(pasadas).transform("any")
+        conservar.loc[filas.index] = ~preferir_sp | es_sp.loc[filas.index]
+    identidad = ["satellite", "acq_date", "acq_time", "daynight", "latitude", "longitude"]
+    return (tabla.loc[conservar].drop_duplicates(identidad, keep="last")
+            .sort_values(["acq_date", "acq_time"], kind="stable"))
+
+
+def completar_archivo_focos(destino, clave, disponible, prefijo, desde, hasta, *, cierre_consultado=False):
     """Actualiza días recientes y sustituye observaciones provisionales ya cubiertas por SP."""
     previo = pd.read_csv(destino) if destino.exists() else pd.DataFrame()
     partes = []
-    reemplazar = set()
     inicio_reciente = desde
     if not previo.empty:
         fechas = pd.to_datetime(previo["acq_date"]).dt.date
         ultimo = fechas.max()
-        inicio_reciente = max(desde, ultimo - timedelta(days=2)) if ultimo < hasta else None
+        inicio_reciente = max(desde, ultimo - timedelta(days=2)) if ultimo < hasta and not cierre_consultado else None
         sp = f"{prefijo}_SP"
         if sp in disponible and "version" in previo:
             inicio_sp, fin_sp = (pd.Timestamp(d).date() for d in disponible[sp])
@@ -372,27 +401,33 @@ def completar_archivo_focos(destino, clave, disponible, prefijo, desde, hasta):
                     if "type" not in estandar or estandar["type"].isna().any():
                         raise ValueError("El producto estándar de FIRMS llegó sin clasificación de fuente.")
                     partes.append(estandar)
-                    # La disponibilidad del catálogo no garantiza detecciones para cada día.
-                    reemplazar.update(estandar["acq_date"])
                 if inicio_reciente is not None:
                     inicio_reciente = max(inicio_reciente, fin + timedelta(days=1))
     if inicio_reciente is not None and inicio_reciente <= hasta:
         reciente = serie_firms(clave, disponible, prefijo, inicio_reciente, hasta)
         if not reciente.empty:
             partes.append(reciente)
-            reemplazar.update(reciente["acq_date"])
-    if not partes and not reemplazar:
+    if not partes:
         return 0
-    conservado = previo if previo.empty else previo[~previo["acq_date"].isin(reemplazar)]
-    tabla = pd.concat([conservado, *partes], ignore_index=True).reindex(columns=COLUMNAS_FOCOS)
-    tabla = tabla.drop_duplicates().sort_values(["acq_date", "acq_time"], kind="stable")
+    if previo.empty:
+        tabla = combinar_pasadas(previo, partes)
+    else:
+        fechas_recibidas = set(pd.concat([p["acq_date"] for p in partes], ignore_index=True))
+        afectadas = previo["acq_date"].isin(fechas_recibidas)
+        anteriores = previo.loc[afectadas].reindex(columns=COLUMNAS_FOCOS).reset_index(drop=True)
+        actualizadas = combinar_pasadas(anteriores, partes).reset_index(drop=True)
+        anteriores["version"] = anteriores["version"].astype("string").str.upper()
+        if actualizadas.convert_dtypes().equals(anteriores.convert_dtypes()):
+            return 0
+        tabla = pd.concat([previo.loc[~afectadas], actualizadas], ignore_index=True).reindex(columns=COLUMNAS_FOCOS)
+        tabla = tabla.sort_values(["acq_date", "acq_time"], kind="stable")
     temporal = destino.with_name(destino.name + ".parcial")
     tabla.to_csv(temporal, index=False)
     temporal.replace(destino)
     return sum(len(parte) for parte in partes)
 
 
-def descargar_focos(rutas, clave, historico=False, hoy=None):
+def descargar_focos(rutas, clave, historico=False, hoy=None, *, revisar_estandar=False):
     print("Focos de calor VIIRS (NASA FIRMS)")
     if not clave:
         print("  Falta la MAP_KEY de FIRMS en credenciales.json (firms.map_key), o use --clave.")
@@ -406,12 +441,39 @@ def descargar_focos(rutas, clave, historico=False, hoy=None):
     for anio in range(2018 if historico else 2026, hoy.year + 1):
         trabajos.append(("VIIRS_NOAA20", carpeta / f"viirs-noaa20_{anio}_Bolivia.csv",
                          date(2018, 4, 1) if anio == 2018 else date(anio, 1, 1), min(hoy, date(anio, 12, 31))))
+    completo = True
     for prefijo, destino, desde, hasta in trabajos:
+        limites = [pd.Timestamp(disponible[k][1]).date() for k in (prefijo + "_SP", prefijo + "_NRT") if k in disponible]
+        if not limites:
+            print(f"  {destino.name}: la fuente no aparece en el catálogo de FIRMS.")
+            completo = False
+            continue
+        hasta = min(hasta, max(limites))
         if hasta < desde:
             continue
-        nuevas = completar_archivo_focos(destino, clave, disponible, prefijo, desde, hasta)
+        try:
+            cerrado = prefijo == "VIIRS_SNPP" and hoy > FIN_SNPP
+            constancia = destino.with_suffix(".cierre.json")
+            anterior = (json.loads(constancia.read_text(encoding="utf8"))
+                        if cerrado and destino.is_file() and constancia.is_file() else {})
+            consultado = anterior.get("hasta") == hasta.isoformat()
+            estandar = disponible.get(prefijo + "_SP")
+            fin_estandar = str(estandar[1]) if estandar else None
+            if consultado and estandar and anterior.get("fin_estandar") == fin_estandar and not revisar_estandar:
+                print(f"  {destino.name}: satélite cerrado, sin avance del catálogo estándar.")
+                continue
+            nuevas = completar_archivo_focos(destino, clave, disponible, prefijo, desde, hasta,
+                                              cierre_consultado=consultado)
+            if cerrado and destino.is_file():
+                temporal = constancia.with_suffix(".parcial")
+                temporal.write_text(json.dumps({"hasta": hasta.isoformat(), "fin_estandar": fin_estandar, "satelite": prefijo}), encoding="utf8")
+                temporal.replace(constancia)
+        except (OSError, RuntimeError, ValueError) as error:
+            print(f"  {destino.name}: no se actualizó ({error})")
+            completo = False
+            continue
         print(f"  {destino.name}: {nuevas:,} detecciones recibidas (incluye revisiones)")
-    return True
+    return completo
 
 
 # ---------------------------------------------------------------------- diagnóstico
@@ -486,23 +548,29 @@ def main(argv=None):
             return estado
     que = args.que
     mascara = mascara_departamento(rutas, malla)
+    resultados = []
     if que in ("teselas", "todo"):
-        descargar_teselas(rutas, malla, mascara)
+        resultados.append(descargar_teselas(rutas, malla, mascara))
     if que in ("clima", "todo"):
-        descargar_clima_power(rutas, malla, mascara)
+        resultados.append(descargar_clima_power(rutas, malla, mascara))
     if que in ("clima_era5", "mejorados", "todo"):
-        descargar_clima_era5(rutas, malla, mascara, cred, paralelo=args.paralelo)
+        resultados.append(descargar_clima_era5(rutas, malla, mascara, cred, paralelo=args.paralelo))
     if que in ("capas", "mejorados", "todo"):
-        descargar_capas(rutas, malla, cred, autenticar=args.autenticar)
+        resultados.append(descargar_capas(rutas, malla, cred, autenticar=args.autenticar))
     if que in ("caminos", "mejorados", "todo"):
-        descargar_caminos(rutas, malla)
+        resultados.append(descargar_caminos(rutas, malla))
     if que in ("focos", "mejorados", "todo"):
         try:
-            descargar_focos(rutas, args.clave or cred["firms"]["map_key"], historico=args.noaa20_historico)
+            resultados.append(descargar_focos(rutas, args.clave or cred["firms"]["map_key"], historico=args.noaa20_historico,
+                                               revisar_estandar=True))
         except Exception as error:  # noqa: BLE001 - la API puede cambiar: que lo demás no se pierda
+            resultados.append(False)
             print(f"  No se pudieron bajar los focos por la API ({str(error)[:200]}).\n"
                   "  Alternativa manual: https://firms.modaps.eosdis.nasa.gov/download/ (archivo por país y año,\n"
                   "  VIIRS NOAA-20, CSV), guardado en data/external/focos/ como viirs-noaa20_AAAA_Bolivia.csv")
+    if any(resultado is False for resultado in resultados):
+        print("Descarga incompleta. Las fuentes completadas se conservaron.")
+        return 1
     print("\nListo. Para que el modelo use lo nuevo: python -m incendios entrenar "
           "(o python -m incendios semana, que reentrena solo si hace falta).")
 

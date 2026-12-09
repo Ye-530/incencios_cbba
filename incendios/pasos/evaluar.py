@@ -124,6 +124,7 @@ def importancias(ctx, tablas):
     for regimen in ("operativo", "estacional"):
         modelo = joblib.load(ctx.rutas.modelos / "prueba" / f"gbm_{regimen}.joblib")
         nombres = info["variables"]["operativo"]
+        modelo.alinear_columnas(nombres)
         grupos = {gr: [nombres.index(v) for v in variables] for gr, variables in info["grupos"][regimen].items()}
         por_grupo = ev.importancia_permutacion(modelo.puntaje, X, y, grupos, repeticiones=3)
         por_variable = ev.importancia_permutacion(
@@ -203,7 +204,7 @@ def figura_vegetacion_vias(cruce, destino):
 
 
 def tabla_focos_nuevos(val, pru):
-    from .seleccionar import conteos, diferencias
+    from incendios.pasos.seleccionar import conteos, diferencias
 
     comparacion = []
     for periodo, mapas in (("validacion", val), ("prueba", pru)):
@@ -518,7 +519,7 @@ def main(argv=None):
         if (ctx.rutas.predicciones / particion / "puntuacion_en_curso").exists():
             raise RuntimeError(f"Puntuación interrumpida en {particion}. Ejecute python -m incendios modelar.")
         if flujo.datos_cambiaron(ctx.rutas.predicciones / particion, ctx.notas["huella"]):
-            raise ValueError("Predicciones de otra preparación. Ejecute preparar y modelar antes de evaluar.")
+            raise ValueError("Cambió la firma de los datos o de la preparación de las predicciones. Ejecute modelar y vuelva a evaluar.")
     val = ev.cargar_predicciones(ctx.rutas.predicciones / "validacion")
     pru = ev.cargar_predicciones(ctx.rutas.predicciones / "prueba")
 

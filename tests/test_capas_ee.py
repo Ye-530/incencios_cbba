@@ -118,3 +118,15 @@ def test_guardar_y_cargar_capas_sin_anios(tmp_path):
     c = capas.cargar(ruta, MALLA)
     assert c.anios == [] and c.meta["fuente"] == "OSM"
     assert c.estatica("dist_via_km").shape == MALLA.forma
+
+
+def test_cobertura_repara_una_edicion_vieja_y_reanuda(tmp_path):
+    capa = capas_ee.descargar("cobertura", MALLA, tmp_path, ClienteFalso([2024, 2025]))
+    anterior = capas.cargar(capa, MALLA)
+    anterior.meta["firmas_anuales"]["2025"] = "leyenda-anterior"
+    capas.guardar(capa, "cobertura", MALLA, anterior.anios, anterior.anuales, {}, anterior.meta)
+    nuevo = ClienteFalso([2024,2025])
+    capas_ee.descargar("cobertura", MALLA, tmp_path, nuevo)
+    assert {b.rsplit("_",1)[1] for p in nuevo.pedidos for b in p} == {"2025"}
+    assert 92 in capas_ee.grupos_mapbiomas(2025)["no_vegetado"]
+    assert 29 in capas_ee.grupos_mapbiomas(2025)["natural"]

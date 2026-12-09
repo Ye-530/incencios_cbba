@@ -9,7 +9,7 @@ import pandas as pd
 
 from .rutas import archivo_modelo, exigir_contenido
 from . import config, focos as mod_focos
-from .flujo import cargar_todo, huellas_distintas
+from .flujo import cargar_todo, cambios_para_modelo
 from .modelos import cargar_ajuste, variables_de_entrenamiento
 from .evaluacion import clases_de_riesgo
 from .geotiff import escribir_geotiff
@@ -116,7 +116,7 @@ def predecir(ctx, fecha, modo="estacional", modelo=None):
             entrenado_con["preparacion"] != ahora.get("preparacion")):
         raise PreparacionIncompatible("El modelo y el contexto utilizan distintas versiones de preparación. "
                          "Use los datos y el código archivados o vuelva a entrenar.")
-    if (entrenado_con and ahora and huellas_distintas(entrenado_con, ahora)) or nuevas:
+    if (entrenado_con and ahora and cambios_para_modelo(modelo, entrenado_con, ahora)) or nuevas:
         detalle = f" (no conoce {len(nuevas)} variables: {', '.join(nuevas[:4])}{'…' if len(nuevas) > 4 else ''})" \
             if nuevas else ""
         avisos.append("El modelo se entrenó con otros archivos de clima, relieve, cobertura, capas extra, variables o "
@@ -161,14 +161,14 @@ def predecir(ctx, fecha, modo="estacional", modelo=None):
                           f"(python -m incendios descargar --que focos) para una predicción mejor.")
         X = c.matriz(semana, "operativo")
     elif info["anio"] - 1 > c.anio_ultimo_completo:
-        avisos.append(f"Aún no hay focos de {info['anio'] - 1}: se usó el historial hasta "
+        avisos.append(f"El historial anual de {info['anio'] - 1} aún está incompleto: se usó el historial hasta "
                       f"{c.anio_ultimo_completo}. Actualice los focos para una predicción mejor.")
         X = c.matriz(semana, "estacional", anio_historial=c.anio_ultimo_completo + 1)
     else:
         X = c.matriz(semana, "estacional")
     prob = modelo.probabilidad(X[:, [nombres.index(v) for v in variables]])
     prob = ctx.aplicar_mascara_fuentes(prob, semana)
-    return {"semana": semana, "info": info, "modo": modo, "prob": prob,
+    return {"semana": semana, "info": info, "modo": modo, "modelo": getattr(modelo, "nombre", None), "prob": prob,
             "clase": clases_de_riesgo(prob, config.UMBRALES_CLASES), "avisos": avisos}
 
 
@@ -223,6 +223,8 @@ def guardar_prediccion(ctx, resultado, carpeta, n_top=100):
     resumen = {
         "semana_inicio": str(info["inicio"]), "semana_fin": str(info["fin"]),
         "anio_iso": info["anio"], "semana_iso": info["semana_anio"], "modo": modo,
+        "preparacion": ctx.notas["huella"].get("preparacion", "histórica"),
+        "modelo": resultado.get("modelo"),
         "umbrales": list(config.UMBRALES_CLASES),
         "celdas_por_clase": {CLASES[k]: int(cuenta[k]) for k in range(5)},
         "celdas_esperadas_con_fuego": float(resultado["prob"].sum()),

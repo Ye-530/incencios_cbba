@@ -123,15 +123,9 @@ class Rutas:
 
     @property
     def cobertura(self):
-        # Teselas históricas del experimento de sensibilidad. La copia de emisión
-        # conserva exactamente los mismos TIFF que el antiguo directorio activo.
-        archivo = self.datos.parent / "versiones" / "emision_2026-11-23" / "data"
         originales = self.raw / "landcover", self.cobertura_bajada
-        if any(p.is_file() for carpeta in originales for p in carpeta.glob("*.tif")):
-            return originales
-        if (archivo / "raw" / "landcover").is_dir():
-            return archivo / "raw" / "landcover", archivo / "external" / "landcover"
-        return originales
+        experimental = self.external / "experimentos" / "worldcover"
+        return (experimental, *originales) if experimental.is_dir() else originales
 
     @property
     def cobertura_bajada(self):

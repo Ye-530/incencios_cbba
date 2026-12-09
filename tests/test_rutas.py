@@ -67,10 +67,8 @@ def test_reconoce_los_punteros_de_git_lfs_y_pide_descargarlos(tmp_path):
     assert "muestra_X.npy" in str(error.value) and isinstance(error.value, FileNotFoundError)
 
 
-def test_usa_teselas_archivadas_sin_repetir_descargas(tmp_path):
+def test_cobertura_se_resuelve_dentro_de_sus_datos(tmp_path):
     rutas = Rutas.en(tmp_path)
-    archivo = Rutas.en(tmp_path / "versiones" / "emision_2026-11-23")
-    for carpeta in archivo.cobertura:
-        carpeta.mkdir(parents=True)
-    assert rutas.cobertura == archivo.cobertura
-    assert rutas.cobertura_bajada != archivo.cobertura_bajada
+    (rutas.external / "experimentos" / "worldcover").mkdir(parents=True)
+    assert all(c.is_relative_to(rutas.datos) for c in rutas.cobertura)
+    assert rutas.external / "experimentos" / "worldcover" in rutas.cobertura

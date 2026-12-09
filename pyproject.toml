@@ -31,4 +31,4 @@ incendios = "incendios.__main__:main"
 packages = ["incendios", "incendios.pasos"]
 
 [tool.setuptools.package-data]
-incendios = ["visor_plantilla.html"]
+incendios = ["visor_plantilla.html", "mapbiomas_bolivia.json"]

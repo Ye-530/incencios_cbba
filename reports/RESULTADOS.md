@@ -47,12 +47,6 @@ Foco nuevo: celda con fuego sin ningún foco a menos de ~2,75 km en las cuatro s
 
 La evaluación de focos nuevos conserva el orden de prioridad de la malla completa. El [contraste semanal de validación y prueba](tablas/comparacion_focos_nuevos.csv) incluye la diferencia entre boosting operativo y recurrencia, con un intervalo por remuestreo de semanas.
 
-## Vegetación y vías en las celdas de validación
-
-![Detecciones por mil celdas-semana según vegetación y presencia de vías](figuras/vegetacion_y_vias_validacion.png)
-
-El cruce usa la vegetación natural de MapBiomas del año de cada semana y una red vial descargada después de la validación. Describe el entorno y la frecuencia observada. Las probabilidades de los mapas se calculan sin estas dos capas. [Consultar conteos y denominadores](tablas/vegetacion_y_vias_validacion.csv).
-
 ### Clases de riesgo, modo operativo (prueba)
 
 | Clase | Probabilidad desde | % de celdas-semana | % del fuego | Frecuencia observada |
@@ -72,6 +66,12 @@ El cruce usa la vegetación natural de MapBiomas del año de cada semana y una r
 | Moderado | 0,10 % | 6,007 | 12,5 | 0,094 % |
 | Alto | 0,30 % | 3,428 | 33,2 | 0,438 % |
 | Muy alto | 1,00 % | 1,427 | 38,3 | 1,212 % |
+
+## Vegetación y vías en las celdas de validación
+
+![Detecciones por mil celdas-semana según vegetación y presencia de vías](figuras/vegetacion_y_vias_validacion.png)
+
+El cruce usa la vegetación natural de MapBiomas del año de cada semana y una red vial descargada después de la validación. Describe el entorno y la frecuencia observada. Las probabilidades de los mapas se calculan sin estas dos capas. [Consultar conteos y denominadores](tablas/vegetacion_y_vias_validacion.csv).
 
 ## Nivel de las probabilidades
 

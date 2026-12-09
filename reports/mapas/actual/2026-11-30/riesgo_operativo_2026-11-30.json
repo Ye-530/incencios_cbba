@@ -19,5 +19,7 @@
  },
  "celdas_esperadas_con_fuego": 24.641254425048828,
  "probabilidad_maxima": 0.0034460225142538548,
- "avisos": []
+ "avisos": [],
+ "preparacion": "historial-causal-v2",
+ "modelo": "gbm"
 }

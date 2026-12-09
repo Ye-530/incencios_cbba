@@ -144,7 +144,7 @@ def modelo_vigente(modelo, ctx, excluir=None, *, ajuste_gbm=None):
     if info is None:
         return False
     huella = info.get("huella")
-    if not huella or flujo.claves_distintas(huella, ctx.notas["huella"]):
+    if not huella or flujo.cambios_para_modelo(modelo, huella, ctx.notas["huella"]):
         return False
     if ajuste_gbm is not None:
         if any(info.get(clave) != valor for clave, valor in ajuste_gbm.items()):

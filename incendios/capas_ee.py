@@ -13,6 +13,7 @@ proyecto y devuelve arreglos chicos con `computePixels`. Así no se bajan imáge
 
 La conexión a Earth Engine vive en `ClienteEE`; el resto se prueba con un cliente falso.
 """
+import json
 from pathlib import Path
 
 import numpy as np
@@ -22,16 +23,10 @@ from . import capas
 LIMITE_BYTES = 24_000_000          # Earth Engine acepta hasta 48 MB por solicitud: queda margen
 MAX_PIXELES_POR_CELDA = 1024       # píxeles de entrada que se promedian por celda (30 m → 500 m: ~400)
 
-# Clases de MapBiomas Bolivia (leyenda del catálogo de Earth Engine, colección 1985–2024) agrupadas.
-CLASES_MAPBIOMAS = {
-    "bosque": [1, 3, 4, 6],
-    "natural": [10, 11, 12, 13, 66, 81, 82],
-    "pasto": [15],
-    "agricultura": [14, 18, 39, 72],
-    "mosaico": [21],
-    "no_vegetado": [22, 23, 24, 25, 29, 30, 61, 68],
-    "agua": [26, 31, 33, 34],
-}
+# El manifiesto reúne la edición, la leyenda y ambos productos del proveedor.
+MAPBIOMAS = json.loads(Path(__file__).with_name("mapbiomas_bolivia.json").read_text(encoding="utf-8"))
+MAPBIOMAS_URBANO = MAPBIOMAS["urbano"]
+CLASES_MAPBIOMAS = MAPBIOMAS["grupos"]
 NO_OBSERVADO = 27
 NATURAL = CLASES_MAPBIOMAS["bosque"] + CLASES_MAPBIOMAS["natural"]
 AGROPECUARIO = CLASES_MAPBIOMAS["pasto"] + CLASES_MAPBIOMAS["agricultura"] + CLASES_MAPBIOMAS["mosaico"]
@@ -48,14 +43,14 @@ CAPAS = {
         "anuales": ["perdida"], "estaticas": ["arboles_2000"], "desde": 2001, "bandas_por_pedido": 6,
     },
     "cobertura": {
-        "activo": "projects/mapbiomas-public/assets/bolivia/lulc/v1",
+        "activo": MAPBIOMAS["coleccion_anual"],
         "descripcion": "MapBiomas Bolivia (30 m): fracción de la celda en cada cobertura y conversión a uso agropecuario",
         "anuales": list(CLASES_MAPBIOMAS) + ["conversion3"], "estaticas": [], "desde": 2010,
         "bandas_por_pedido": 4,
     },
     "poblacion": {
         "activo": "WorldPop/GP/100m/R2025A/v1/pop",
-        "descripcion": "WorldPop R2025A (100 m): personas por celda",
+        "descripcion": "WorldPop R2025A: personas por píxel nativo, ponderadas sobre la celda",
         "anuales": ["poblacion"], "estaticas": [], "desde": 2015, "bandas_por_pedido": 8,
     },
 }
@@ -230,24 +225,24 @@ class ClienteEE:
             anio = int(banda.rsplit("_", 1)[1])
             img = (ee.ImageCollection(CAPAS["poblacion"]["activo"]).filter(ee.Filter.eq("country", "BOL"))
                    .filter(ee.Filter.eq("year", anio)).first().select("population"))
-            return self._a_malla(img.unmask(0), malla, ee.Reducer.sum())   # suma: personas por celda; unmask(0): sin población = 0
+            return self._a_malla(img.unmask(0), malla, ee.Reducer.sum())   # suma ponderada por fracción del píxel de salida (Earth Engine)
         raise KeyError(nombre)
 
     def urbano_cartografico(self, malla, anios, destino):
         """Guarda la fracción urbana de MapBiomas para el visor, en la malla local."""
-        activo = "projects/mapbiomas-public/assets/bolivia/lulc/collection4/mapbiomas_bolivia_collection4_coverage_v1"
+        activo = MAPBIOMAS_URBANO["activo"]
         imagen = self.ee.Image(activo)
         anios = sorted(set(anios))
         fracciones = []
         for anio in anios:
             clase = imagen.select(f"classification_{anio}")
             observada = clase.updateMask(clase.gt(0).And(clase.neq(NO_OBSERVADO)))
-            urbano = self._a_malla(observada.eq(24), malla, self.ee.Reducer.mean()).rename("urbano")
+            urbano = self._a_malla(observada.eq(MAPBIOMAS_URBANO["clase"]), malla, self.ee.Reducer.mean()).rename("urbano")
             respuesta = self.ee.data.computePixels({"expression": urbano, "fileFormat": "NUMPY_NDARRAY",
                                                     "grid": grilla(malla)})
             fracciones.append(a_diccionario(respuesta, ["urbano"])["urbano"])
         capas.guardar(destino, "urbano", malla, anios, {"urbano": np.stack(fracciones)}, {},
-                      {"activo": activo, "clase": 24})
+                      MAPBIOMAS_URBANO)
 
     def pixeles(self, nombre, bandas, malla):
         ee = self.ee

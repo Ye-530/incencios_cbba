@@ -16,6 +16,8 @@ departamento de Cochabamba para esa semana, en celdas de unos 500 m, siguiendo C
 - **Actualización semanal:** baja los datos nuevos, reentrena si cambiaron las fuentes y predice
   la semana; ver [Actualización semanal](#actualización-semanal).
 
+La edición cartográfica y los códigos de la leyenda se declaran en [el manifiesto de MapBiomas Bolivia](incendios/mapbiomas_bolivia.json). El contorno urbano registra el activo y la clase utilizados. Cambiar la edición o la clase en el manifiesto regenera el contorno. Para 2025, la fracción urbana coincide celda por celda con el producto anual. Para 2024 el catálogo ofrece dos ediciones (3 y 4). El contorno procede de la edición 4 y se interpreta por separado de las fracciones anuales archivadas.
+
 En el visor, la capa de vegetación natural y el contorno urbano se dibujan sobre toda la malla. El mapa, la leyenda y la ficha identifican el año de MapBiomas utilizado. Para una fecha futura se muestra como referencia el último año disponible. El panel también muestra las últimas fechas con registros en los archivos locales de clima y de focos por satélite.
 
 El mapa semanal se genera con **boosting operativo**. En 98 semanas de prueba de 2024–2025 localizó el **38,32 %** de las celdas-semana con detección al priorizar el 5 % de la malla por semana. El bosque operativo alcanzó el **39,92 %** en la comparación retrospectiva. Para medir un cambio de algoritmo después de conocer esta prueba hacen falta semanas nuevas. [Comparación y gráfica](notebooks/05_evaluacion/04_evaluacion.ipynb).
@@ -128,7 +130,7 @@ entrenaron (`models/metadatos/versiones.json`): si `predecir` avisa o falla, ree
 
 ### Recuperación de archivos grandes
 
-Para generar mapas de la versión descargada se necesitan los datos originales, las descargas y los modelos de despliegue. En un clon creado con `GIT_LFS_SKIP_SMUDGE=1`, se pueden recuperar solo esos objetos con `git lfs pull --include="data/raw/**,data/external/**,versiones/emision_2026-11-23/data/*/landcover/**,models/despliegue/**"`. La caché espacial se reconstruye desde las teselas y se valida por contenido. La reproducción de la emisión del 23 de noviembre usa además su carpeta de versiones y el mapa archivado en informes semanales. Para volver a preparar o entrenar sin descargar resultados regenerables, use `python -m incendios entrenar --ablacion --rehacer` con los insumos disponibles. Las matrices de entrenamiento y puntuación se reconstruyen localmente. Una eliminación del árbol actual conserva las versiones almacenadas en el historial remoto.
+Para generar mapas de la versión descargada se necesitan los datos originales, las descargas y los modelos de despliegue. En un clon creado con `GIT_LFS_SKIP_SMUDGE=1`, se pueden recuperar solo esos objetos con `git lfs pull --include="data/raw/**,data/external/**,models/despliegue/**"`. La caché espacial se reconstruye desde las teselas y se valida por contenido. La reproducción de la emisión del 23 de noviembre usa además su carpeta de versiones y el mapa archivado en informes semanales. Para volver a preparar o entrenar sin descargar resultados regenerables, use `python -m incendios entrenar --ablacion --rehacer` con los insumos disponibles. Las matrices de entrenamiento y puntuación se reconstruyen localmente. Una eliminación del árbol actual conserva las versiones almacenadas en el historial remoto.
 
 ### Predecir
 
@@ -167,7 +169,7 @@ celda pasa del 5 %: "Muy alto" significa unas 20 veces más riesgo que la media,
 | `data/raw/geo/` | límites del departamento, provincias y municipios | `data/geo/` |
 | `data/raw/detecciones_anuales_bolivia/` | focos VIIRS S-NPP 2012–2025 (`viirs-snpp_AAAA_Bolivia.csv`) | `descargas/` |
 | `data/raw/terrain/` | teselas de relieve Copernicus DEM | `data/terrain/` |
-| `versiones/emision_2026-11-23/data/{raw,external}/landcover/` | referencia histórica de 2021, compartida con la reproducción de la emisión y el ensayo de sensibilidad | ESA WorldCover |
+| `data/external/experimentos/worldcover/` | referencia histórica de 2021, compartida con la reproducción de la emisión y el ensayo de sensibilidad | ESA WorldCover |
 | `data/raw/weather/` | clima NASA POWER por provincia | `data/weather/` |
 | `data/raw/historicos_cochabamba/` | focos del departamento (solo para la auditoría) | `data/fires/` |
 
@@ -245,6 +247,10 @@ python -m incendios semana
 Opciones: `--sin-descargar` (solo predecir), `--fecha AAAA-MM-DD` (otra semana), `--no-reentrenar`
 (solo avisar), `--registro` (copia todo a `reports/semanal/registro.txt`). La primera emisión de cada semana agrega una línea
 a `reports/semanal/registro.jsonl`. Al repetir la actualización se conserva esa emisión. La tabla `reports/tablas/seguimiento_mapas_archivados.csv` contrasta los mapas guardados con las detecciones de semanas ya cerradas y distingue las reconstrucciones.
+
+Si el clima se retrasa, la primera entrega puede ser estacional. Al repetir `semana` con los insumos completos, se guarda la emisión operativa en `reports/semanal/complementos/AAAA-MM-DD/`. Ambas conservan su fecha y sus probabilidades. El seguimiento identifica la preparación y los días transcurridos desde el lunes.
+
+WorldPop estima personas por píxel nativo de 3 segundos de arco. El agregado original de Earth Engine pondera cada contribución por la fracción de la celda de salida. Para mostrar habitantes por celda, el visor multiplica ese agregado por la razón de áreas entre ambas mallas (36 en esta malla de 0,005°). Distingue cero, valores inferiores a una décima de habitante y celdas sin datos. [Agregación de píxeles en Earth Engine](https://developers.google.com/earth-engine/guides/resample#reduce-resolution).
 
 Para que corra solo cada lunes a las 07:40: `python -m incendios programar`. En Windows crea la tarea
 en el Programador de tareas (la PC tiene que estar encendida a esa hora); en Linux o Mac muestra la

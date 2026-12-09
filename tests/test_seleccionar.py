@@ -72,3 +72,14 @@ def test_cobertura_urbana_y_natural_segun_anio(tmp_path):
     assert pixeles(mapas["vegetacion_anual"]["2025"]) == [[70, 255]]
     capas.guardar(ruta, "urbano", malla, [2024, 2025], {"urbano": bosque}, {})
     assert pixeles(mapa_urbano_anual(ruta, malla)["2025"]) == [[60, 255]]
+
+
+def test_poblacion_del_visor_conserva_unidad_y_valores_pequenos():
+    import base64
+    from io import BytesIO
+    from PIL import Image
+    from incendios.pasos.visor import raster_poblacion
+    valores = np.array([[0, 0.001, 1, np.nan]])
+    png = raster_poblacion(valores, .005, 3/3600)
+    pixeles = np.asarray(Image.open(BytesIO(base64.b64decode(png)))).astype(int)
+    assert (256*pixeles[:,:,0]+pixeles[:,:,1]).tolist() == [[0, 1, 361, 65535]]

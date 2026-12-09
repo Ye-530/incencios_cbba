@@ -45,9 +45,9 @@ def seguimiento_archivado(ctx):
     if registro.exists():
         for linea in registro.read_text(encoding="utf8").splitlines():
             entrada = json.loads(linea)
-            emisiones[entrada["semana"], entrada["modo"]] = entrada["cuando"]
+            emisiones[entrada["semana"], entrada["modo"]] = entrada
     filas = []
-    for carpeta, origen in ((ctx.rutas.semanal, "Archivo semanal"), (ctx.rutas.mapas / "actual", "Reconstrucción")):
+    for carpeta, origen in ((ctx.rutas.semanal, "Archivo semanal"), (ctx.rutas.semanal / "complementos", "Complemento semanal"), (ctx.rutas.mapas / "actual", "Reconstrucción")):
         for ruta in sorted(carpeta.glob("*/*_probabilidad.tif")):
             semana = semana_de_fecha(ruta.parent.name)
             if not semana_completa(ctx, semana) or not ctx.semana_valida(semana):
@@ -63,11 +63,15 @@ def seguimiento_archivado(ctx):
             y = ctx.constructor.etiquetas(semana)
             positivas = int(y.sum())
             aciertos = metricas.positivos_esperados_en_top(y, prob, .05 * len(y))
-            emitido = emisiones.get((ruta.parent.name, resumen["modo"])) if carpeta == ctx.rutas.semanal else None
+            entrada = emisiones.get((ruta.parent.name, resumen["modo"]), {}) if origen != "Reconstrucción" else {}
+            emitido = entrada.get("cuando")
+            preparacion = entrada.get("preparacion") or resumen.get("preparacion") or "sin registrar"
             filas.append({"semana": ruta.parent.name, "origen": origen, "emitido": emitido, "modo": resumen["modo"],
+                          "preparacion": preparacion, "modelo": entrada.get("modelo") or resumen.get("modelo") or "sin registrar",
+                          "dias_desde_lunes": (pd.Timestamp(emitido).date() - pd.Timestamp(ruta.parent.name).date()).days if emitido else None,
                           "esperadas": float(prob.sum(dtype=np.float64)), "observadas": positivas,
                           "captura_5": float(aciertos / positivas) if positivas else np.nan})
-    return pd.DataFrame(filas, columns=["semana", "origen", "emitido", "modo", "esperadas", "observadas", "captura_5"])
+    return pd.DataFrame(filas, columns=["semana", "origen", "emitido", "modo", "preparacion", "modelo", "dias_desde_lunes", "esperadas", "observadas", "captura_5"])
 
 
 def filtrar(p, celdas=None, semanas=None):

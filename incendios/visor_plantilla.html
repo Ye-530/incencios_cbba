@@ -1,5 +1,4 @@
 <title>Riesgo de incendios Cochabamba</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 
 <style>
 /* Hoja cartográfica: superficie fría y neutra para que lo único cálido sea el riesgo. */
@@ -214,6 +213,7 @@ summary {cursor:pointer}.pie {font-size:.8rem}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--via:#c3b9dc}}
 :root[data-theme="dark"]{--via:#c3b9dc}
 #datos-celda dl{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:.3rem .8rem}#datos-celda dd{margin:0;font-variant-numeric:tabular-nums}
+@media(max-width:510px){.capas-base,.capas-base label,.capas-base select{box-sizing:border-box;min-width:0;max-width:100%}.capas-base label:first-child{display:grid;width:100%}.capas-base select{width:100%}}
 </style>
 
 <div class="hoja">
@@ -261,7 +261,7 @@ summary {cursor:pointer}.pie {font-size:.8rem}
   <section id="mapa-semanal" class="escena" aria-label="Mapa semanal">
    <div class="columna">
     <div class="mapa" id="marco">
-      <div class="capas-base"><label>Ver mapa de <select id="base-mapa"><option value="cobertura" selected>Tipo de cobertura predominante</option><option value="riesgo">Riesgo semanal</option><option value="vegetacion">Superficie con vegetación natural (%)</option><option value="altitud">Altitud media</option><option value="pendiente">Pendiente media</option><option value="poblacion">Población relativa</option><option value="distancia">Distancia a una vía</option><option value="dias_secos">Días sin lluvia</option></select></label>
+      <div class="capas-base"><label>Ver mapa de <select id="base-mapa"><option value="cobertura" selected>Tipo de cobertura predominante</option><option value="riesgo">Riesgo semanal</option><option value="vegetacion">Superficie con vegetación natural (%)</option><option value="altitud">Altitud media</option><option value="pendiente">Pendiente media</option><option value="poblacion">Población estimada</option><option value="distancia">Distancia a una vía</option><option value="dias_secos">Días sin lluvia</option></select></label>
         <label><input type="checkbox" id="ver-carreteras" checked> Carreteras principales</label></div>
       <div class="superficie-mapa">
       <canvas id="mapa" role="img" aria-label="Mapa de riesgo de incendio del departamento de Cochabamba"></canvas>
@@ -281,7 +281,7 @@ summary {cursor:pointer}.pie {font-size:.8rem}
       <div class="caja"><h2>Territorio bajo el cursor o seleccionado</h2>
       <div id="datos-celda"></div>
       <p id="cortes-locales"></p>
-      <p>El relieve interviene en ambos modelos. Los días sin lluvia se pueden consultar en ambos modos cuando existe clima antecedente para esa semana. El modelo operativo utiliza esta medida y en el estacional se muestra como contexto; la humedad de la vegetación requeriría otra medición. WorldPop se muestra como indicador relativo de concentración de población; el valor está redondeado y no representa un censo de habitantes por celda. La cobertura y las vías sirven de contexto.</p></div>
+      <p>El relieve interviene en ambos modelos. Los días sin lluvia se pueden consultar en ambos modos cuando existe clima antecedente para esa semana. El modelo operativo utiliza esta medida y en el estacional se muestra como contexto; la humedad de la vegetación requeriría otra medición. WorldPop estima habitantes por celda para el año seleccionado. Los valores fraccionarios representan una estimación espacial. La cobertura y las vías sirven de contexto.</p></div>
       <div class="caja">
         <h2>Clases de riesgo</h2>
         <ul class="leyenda" id="leyenda"></ul>
@@ -336,7 +336,7 @@ summary {cursor:pointer}.pie {font-size:.8rem}
       <details id="inventario"><summary>Variables del modelo desplegado</summary><p id="total-variables"></p><div id="grupos-variables"></div></details>
       <p>El modelo aprende de ejemplos históricos mediante clasificación supervisada. Combina árboles de decisión para estimar la probabilidad de que VIIRS detecte fuego en cada celda durante la semana.</p>
       <ul>
-        <li><b>Operativo:</b> usa ERA5-Land hasta el martes anterior y los focos hasta el domingo. Sirve para la semana que empieza.</li>
+        <li><b>Operativo:</b> <span id="clima-operativo"></span> y los focos disponibles hasta el domingo. Sirve para la semana que empieza.</li>
         <li><b>Estacional:</b> usa el historial de focos hasta el año anterior y la época del año. Sirve para cualquier fecha futura, pero no sabe si ese año será seco o lluvioso.</li>
       </ul>
     </div>
@@ -427,7 +427,7 @@ const D = /*__DATOS__*/;
   const medidas = {
     altitud:{titulo:"Altitud media · Copernicus DEM", unidad:"m s. n. m.", divisor:1, cortes:[500,1500,2500,3500]},
     pendiente:{titulo:"Pendiente media · Copernicus DEM", unidad:"°", divisor:10, cortes:[5,15,25,35]},
-    poblacion:{titulo:"Población relativa · WorldPop", unidad:"valor agregado", divisor:1, cortes:[1,5,15,40]},
+    poblacion:{titulo:"Población estimada · WorldPop", unidad:"habitantes por celda", divisor:10, cortes:[1,10,100,500]},
     distancia:{titulo:"Distancia a celda con vía · OpenStreetMap", unidad:"km", divisor:100, cortes:[0.01,1,5,10]},
     dias_secos:{titulo:"Días consecutivos con menos de 1 mm de lluvia · clima antecedente", unidad:"días", divisor:1, cortes:[2,7,15,30]}
   };
@@ -437,6 +437,10 @@ const D = /*__DATOS__*/;
   const decodificada = b64 => b64 ? decodificar(b64,true) : Promise.resolve(null);
   function tituloMedida(clave) {
     return medidas[clave].titulo+(clave==="poblacion" ? " "+estado.anio : "");
+  }
+  function valorMedida(clave,v) {
+    if(clave==="poblacion") return v===1 ? 0.05 : Math.max(0,v-1)/10;
+    return v/medidas[clave].divisor;
   }
   function detalleCelda(id) {
     const panel=$("datos-celda"); panel.replaceChildren();
@@ -449,7 +453,8 @@ const D = /*__DATOS__*/;
       const v=escalas[clave]?.[id], dt=document.createElement("dt"), dd=document.createElement("dd");
       dt.textContent=tituloMedida(clave);
       dd.textContent=v==null || v===65535 ? "Sin dato para este modo y período" :
-        num(v/def.divisor,def.divisor===100?2:def.divisor===10?1:0)+" "+def.unidad;
+        (clave==="poblacion" && v===1 ? "< 0,1" :
+         num(valorMedida(clave,v),def.divisor===100?2:def.divisor===10?1:0))+" "+def.unidad;
       lista.append(dt,dd);
     }
     const cobertura=document.createElement("dt"), dato=document.createElement("dd");
@@ -476,7 +481,7 @@ const D = /*__DATOS__*/;
         const v=valores?.[i];
         if (v==null || v===65535) col=color.rgb["--map-out"];
         else {
-          const n=v/medida.divisor, banda=medida.cortes.findIndex(corte=>n<corte);
+          const n=valorMedida(clave,v), banda=medida.cortes.findIndex(corte=>n<corte);
           col=rgbTonos[banda<0?4:banda];
         }
       }
@@ -1050,8 +1055,9 @@ const D = /*__DATOS__*/;
       path.setAttribute("stroke","currentColor"); path.setAttribute("stroke-width","1.2"); silueta.append(path);
     }
     pintarDesempeno();
+    $("clima-operativo").textContent = D.clima_operativo ? "usa " + D.clima_operativo.fuente + " con un retraso de " + D.clima_operativo.retraso_dias + " días respecto al domingo" : "usa el clima disponible al corte";
     $("nota-datos").textContent = "Los focos disponibles llegan hasta el " + D.ultima_fecha_focos.split("-").reverse().join("/") +
-      ". El calendario de " + D.anios_futuros[1] + " es provisional hasta cargar los focos de " + D.anios_futuros[0] + "." +
+      ". El historial de años completos utilizado para el calendario llega hasta " + D.ultimo_anio_con_focos + "." +
       ((D.anios_seguimiento || []).length ? " El modo operativo de " + D.anios_seguimiento.join(" y ") + " muestra reconstrucciones calculadas al generar este visor. Los mapas emitidos se guardan en la carpeta semanal del proyecto." : "") +
       (D.fuentes_fijas ? " La regla de persistencia identificó " + D.fuentes_fijas + " posibles fuentes fijas con actividad nocturna recurrente." : "");
     $("pie").textContent = "Generado el " + D.generado.split("-").reverse().join("/") + " con el proyecto incendios_cochabamba (python -m incendios visor). Celdas de " +

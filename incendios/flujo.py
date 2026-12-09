@@ -18,7 +18,7 @@ from .muestreo import muestrear
 from .rasters import archivos_de, variables_estaticas
 from .rutas import Rutas, exigir_contenido, sha256_archivo
 from .tiempo import EPOCA, info_semana, semana_de_fecha, semanas_de_anio
-from .variables import Constructor
+from .variables import COBERTURA, Constructor
 
 # Archivos de clima en orden de preferencia, según INCENDIOS_CLIMA
 _CLIMA_POR_FUENTE = {"auto": ("clima_era5", "clima_power_nativo", "clima_power"),
@@ -40,6 +40,26 @@ def claves_distintas(una, otra):
     return [k for k in CLAVES_HUELLA_MODELO
             if not (k in _CLAVES_NUEVAS and (k not in una or k not in otra))
             and _de_huella(una, k) != _de_huella(otra, k)]
+
+
+def cambios_para_modelo(modelo, anterior, actual):
+    """Las teselas WorldCover sólo condicionan ajustes que reciben sus predictores."""
+    if not hasattr(modelo, "variables") or set(modelo.variables).intersection(COBERTURA):
+        return claves_distintas(anterior, actual)
+
+    def usadas(huella):
+        filtrada = dict(huella)
+        def terreno(nombres):
+            return [n for n in nombres if not n.startswith("ESA_WorldCover_")]
+        if "teselas" in huella:
+            filtrada["teselas"] = terreno(huella["teselas"])
+        insumos = huella.get("insumos_entrenamiento", {})
+        if "teselas" in insumos:
+            teselas = insumos["teselas"]
+            filtrada["insumos_entrenamiento"] = dict(insumos, teselas={n: teselas[n] for n in terreno(teselas)})
+        return filtrada
+
+    return claves_distintas(usadas(anterior), usadas(actual))
 
 
 def huellas_distintas(una, otra):
@@ -206,11 +226,27 @@ def cargar_estaticas(malla, rutas, verboso=True, *, firma_teselas=None, historic
     return est
 
 
+def _firma_espacial(ruta):
+    if ruta.suffix != ".geojson":
+        return sha256_archivo(ruta)
+    # CRLF es la representación con la que se firmaron los modelos publicados.
+    texto = ruta.read_text(encoding="utf-8")
+    return hashlib.sha256(texto.replace("\n", "\r\n").encode("utf-8")).hexdigest()
+
+
 def huella_entrenamiento(clima, focos, conteo):
     """Firma del contenido observado hasta el final del último año ISO de ajuste."""
     corte = pd.Timestamp.fromisocalendar(config.ANIOS_PRUEBA[1] + 1, 1, 1)
 
     def firma(tabla):
+        tabla = tabla.copy(deep=False)
+        for nombre in tabla.select_dtypes(include="datetime64"):
+            tabla[nombre] = tabla[nombre].astype("datetime64[us]")
+        for nombre in tabla.select_dtypes(include="floating"):
+            valores = tabla[nombre].to_numpy(copy=True)
+            valores[valores == 0] = 0.0
+            valores[np.isnan(valores)] = np.nan
+            tabla[nombre] = valores
         valores = pd.util.hash_pandas_object(tabla, index=False).to_numpy(dtype="<u8")
         return hashlib.sha256(valores.tobytes()).hexdigest()
 
@@ -299,7 +335,7 @@ def cargar_todo(rutas=None, malla=None, verboso=True, *, historico=False):
         if extra:
             espaciales.extend(rutas.capas / f"{nombre}.npz" for nombre in sorted(extra.capas))
         insumos["insumos_entrenamiento"]["teselas"] = dict(json.loads(firma_teselas))
-        insumos["insumos_entrenamiento"]["capas_y_limites"] = {p.name: sha256_archivo(p) for p in espaciales}
+        insumos["insumos_entrenamiento"]["capas_y_limites"] = {p.name: _firma_espacial(p) for p in espaciales}
     # focos por día (para el fuego de los últimos días antes de cada lunes)
     diarios = pd.DataFrame({"dia": (vegetacion["fecha"].dt.normalize() - pd.Timestamp(EPOCA)).dt.days.to_numpy(),
                             "celda": vegetacion["celda"].to_numpy()}).drop_duplicates()

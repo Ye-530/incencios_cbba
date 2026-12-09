@@ -162,6 +162,64 @@ TITULOS_MD = {"descripcion": "Modelo", "roc_auc": "ROC-AUC", "pr_auc": "PR-AUC",
               "captura_nuevos_5": "Focos nuevos, captura 5 %", "captura_nuevos_10": "Focos nuevos, captura 10 %"}
 
 
+def tabla_vegetacion_vias(val, suelo, distancia, idx):
+    anios = np.array([info_semana(s)["anio"] for s in val["semanas"]])
+    bloques = []
+    for anio in np.unique(anios):
+        semanas = anios == anio
+        natural = (suelo.anual("bosque", anio) + suelo.anual("natural", anio)).ravel()[idx]
+        validas = np.isfinite(natural) & np.isfinite(distancia)
+        filas = pd.DataFrame({
+            "vegetacion_pct": pd.cut(100 * np.clip(natural[validas], 0, 1), [0, 25, 50, 75, 100],
+                                     include_lowest=True, labels=["0–25", ">25–50", ">50–75", ">75–100"]),
+            "via_en_celda": distancia[validas] == 0,
+            "positivas": val["y"][semanas].sum(axis=0)[validas],
+            "celdas_semana": int(semanas.sum()),
+        })
+        bloques.append(filas.groupby(["vegetacion_pct", "via_en_celda"], observed=True)[["positivas", "celdas_semana"]].sum())
+    cruce = pd.concat(bloques).groupby(level=[0, 1], observed=True).sum().reset_index()
+    cruce["positivas_por_1000"] = 1000 * cruce.positivas / cruce.celdas_semana
+    return cruce
+
+
+def figura_vegetacion_vias(cruce, destino):
+    tasas = cruce.pivot(index="vegetacion_pct", columns="via_en_celda", values="positivas_por_1000")
+    fig, ax = plt.subplots(figsize=(7.8, 4.3), layout="constrained")
+    posiciones = np.arange(len(tasas))
+    for tiene_via, marca, color, etiqueta, desplazamiento in [
+        (False, "o", "#225d71", "Sin vía cartografiada", -.08),
+        (True, "D", "#9d451e", "Con vía cartografiada", .08),
+    ]:
+        if tiene_via in tasas:
+            ax.scatter(posiciones + desplazamiento, tasas[tiene_via], marker=marca, color=color, s=50, label=etiqueta)
+    ax.set(xticks=posiciones, xticklabels=tasas.index, xlabel="Vegetación natural de MapBiomas (%)",
+           ylabel="Celdas-semana con detección por mil", ylim=(0, None),
+           title="Detecciones según vegetación y presencia de vías")
+    ax.spines[["right", "top"]].set_visible(False)
+    ax.grid(axis="y", alpha=.22)
+    ax.legend(frameon=False)
+    fig.savefig(destino, dpi=180)
+    plt.close(fig)
+
+
+def tabla_focos_nuevos(val, pru):
+    from .seleccionar import conteos, diferencias
+
+    comparacion = []
+    for periodo, mapas in (("validacion", val), ("prueba", pru)):
+        n = (mapas["y"] & mapas["nuevo"]).sum(axis=1)
+        indices = np.random.default_rng(42).integers(len(n), size=(4000, len(n)))
+        aciertos = {}
+        for nombre in ("gbm_operativo", "recurrencia", "gbm_estacional"):
+            aciertos[nombre] = np.array([conteos(y, nuevo, prob)[1] for y, nuevo, prob in
+                                        zip(mapas["y"], mapas["nuevo"], mapas["pred"][nombre])])
+        cambio, bajo, alto = diferencias(aciertos["gbm_operativo"], aciertos["recurrencia"], n, indices)
+        comparacion.append(dict(periodo=periodo, positivos_nuevos=int(n.sum()),
+                                **{k: 100 * v.sum() / n.sum() if n.sum() else np.nan for k, v in aciertos.items()},
+                                diferencia_pp=cambio, inferior_pp=bajo, superior_pp=alto))
+    return pd.DataFrame(comparacion)
+
+
 def contexto_territorial(informes):
     figura = "figuras/vegetacion_y_vias_validacion.png"
     tabla = "tablas/vegetacion_y_vias_validacion.csv"
@@ -200,7 +258,6 @@ def escribir_resultados(ctx, t_val, t_pru, clases, desg, imp, ablacion_t, series
         "Foco nuevo: celda con fuego sin ningún foco a menos de ~2,75 km en las cuatro semanas anteriores.", "",
         "La evaluación de focos nuevos conserva el orden de prioridad de la malla completa. El [contraste semanal de validación y prueba](tablas/comparacion_focos_nuevos.csv) incluye la diferencia entre boosting operativo y recurrencia, con un intervalo por remuestreo de semanas.", "",
     ]
-    partes += contexto_territorial(ruta.parent)
     for regimen, t in clases.items():
         partes += [f"### Clases de riesgo, modo {regimen} (prueba)", "",
                    ev.tabla_md(t, {"umbral_inferior": "pct2", "pct_celdas": "dec3", "pct_focos": "dec1",
@@ -208,6 +265,7 @@ def escribir_resultados(ctx, t_val, t_pru, clases, desg, imp, ablacion_t, series
                                {"clase": "Clase", "umbral_inferior": "Probabilidad desde",
                                 "pct_celdas": "% de celdas-semana", "pct_focos": "% del fuego",
                                 "frecuencia_observada": "Frecuencia observada"}), ""]
+    partes += contexto_territorial(ruta.parent)
     partes += ["## Nivel de las probabilidades", "",
                "Razón entre las celdas con fuego esperadas (suma de probabilidades) y las observadas: 1 es el "
                "nivel exacto, más de 1 es sobrestimar. Menor pérdida logarítmica es mejor.", "",
@@ -464,6 +522,22 @@ def main(argv=None):
     val = ev.cargar_predicciones(ctx.rutas.predicciones / "validacion")
     pru = ev.cargar_predicciones(ctx.rutas.predicciones / "prueba")
 
+    ev.seguimiento_archivado(ctx).to_csv(tablas / "seguimiento_mapas_archivados.csv", index=False)
+    tabla_focos_nuevos(val, pru).to_csv(tablas / "comparacion_focos_nuevos.csv", index=False)
+    # Un archivo de otra corrida no debe aparecer en el informe actual.
+    tabla_territorio = tablas / "vegetacion_y_vias_validacion.csv"
+    figura_territorio = figuras / "vegetacion_y_vias_validacion.png"
+    from incendios.capas import cargar
+    if all((ctx.rutas.capas / nombre).is_file() for nombre in ("cobertura.npz", "caminos.npz")):
+        suelo = cargar(ctx.rutas.capas / "cobertura.npz", ctx.malla)
+        via = cargar(ctx.rutas.capas / "caminos.npz", ctx.malla).estatica("dist_via_km")
+        cruce = tabla_vegetacion_vias(val, suelo, via.ravel()[ctx.idx], ctx.idx)
+        cruce.to_csv(tabla_territorio, index=False)
+        figuras.mkdir(parents=True, exist_ok=True)
+        figura_vegetacion_vias(cruce, figura_territorio)
+    else:
+        tabla_territorio.unlink(missing_ok=True)
+        figura_territorio.unlink(missing_ok=True)
     print("Tablas de modelos...")
     t_val, t_pru = tablas_de_modelos(val, pru, tablas)
     columnas = ["roc_auc", "pr_auc", "captura_1", "captura_5", "captura_10", "area_50", "area_80", "precision_1"]

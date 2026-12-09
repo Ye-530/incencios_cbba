@@ -108,13 +108,14 @@ def falta_paquete(modulo, paquete):
 
 # ---------------------------------------------------------------------- relieve, cobertura y POWER
 def descargar_teselas(rutas, malla, mascara):
-    trabajos = [(descargas.teselas_dem(mascara, malla), rutas.relieve, descargas.url_dem, "relieve")]
-    if rutas.cobertura[1] == rutas.cobertura_bajada:
-        trabajos.append((descargas.teselas_worldcover(mascara, malla), rutas.cobertura,
-                         descargas.url_worldcover, "referencia histórica WorldCover"))
-    for nombres, (original, carpeta), url_de, etiqueta in trabajos:
+    trabajos = (
+        (descargas.teselas_dem(mascara, malla), rutas.relieve, rutas.relieve_bajado, descargas.url_dem, "relieve"),
+        (descargas.teselas_worldcover(mascara, malla), rutas.cobertura, rutas.cobertura_bajada,
+         descargas.url_worldcover, "referencia histórica WorldCover"),
+    )
+    for nombres, fuentes, carpeta, url_de, etiqueta in trabajos:
         carpeta.mkdir(parents=True, exist_ok=True)
-        pendientes = [n for n in descargas.faltantes(nombres, carpeta) if n in descargas.faltantes(nombres, original)]
+        pendientes = [n for n in nombres if not any((origen / f"{n}.tif").is_file() for origen in fuentes)]
         print(f"Teselas de {etiqueta}: {len(nombres)} necesarias, {len(pendientes)} por descargar")
         for nombre in pendientes:
             try:
@@ -262,7 +263,9 @@ def descargar_capas(rutas, malla, cred, autenticar=False):
             if nombre == "cobertura":
                 destino = carpeta / "visor" / "urbano.npz"
                 anios = [a for a in c.anios if a >= config.ANIOS_PRUEBA[0]]
-                if anios and (not destino.exists() or capas.cargar(destino, malla).anios != anios):
+                previa = capas.cargar(destino, malla) if destino.exists() else None
+                if anios and (previa is None or previa.anios != anios or
+                              any(previa.meta.get(k) != v for k, v in capas_ee.MAPBIOMAS_URBANO.items())):
                     cliente.urbano_cartografico(malla, anios, destino)
             print(f"  {nombre}: {c.anios[0]}–{c.anios[-1]}  -> {ruta}")
         except Exception as error:  # noqa: BLE001 - que una capa que falle no impida las demás
@@ -369,7 +372,8 @@ def completar_archivo_focos(destino, clave, disponible, prefijo, desde, hasta):
                     if "type" not in estandar or estandar["type"].isna().any():
                         raise ValueError("El producto estándar de FIRMS llegó sin clasificación de fuente.")
                     partes.append(estandar)
-                reemplazar.update(previo.loc[fechas.between(inicio, fin), "acq_date"])
+                    # La disponibilidad del catálogo no garantiza detecciones para cada día.
+                    reemplazar.update(estandar["acq_date"])
                 if inicio_reciente is not None:
                     inicio_reciente = max(inicio_reciente, fin + timedelta(days=1))
     if inicio_reciente is not None and inicio_reciente <= hasta:

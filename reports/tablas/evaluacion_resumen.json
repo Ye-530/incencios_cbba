@@ -55,7 +55,7 @@
    "ESA_WorldCover_10m_2021_v200_S21W066_Map.tif",
    "ESA_WorldCover_10m_2021_v200_S21W069_Map.tif"
   ],
-  "focos_hasta": "2026-12-01",
+  "focos_hasta": "2026-12-07",
   "capas": [
    "caminos",
    "cobertura",

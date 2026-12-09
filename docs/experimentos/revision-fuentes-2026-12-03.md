@@ -15,3 +15,11 @@ Con MapBiomas Bolivia 2025, la vegetación natural ocupa el 0,0 %, 0,7 % y 2,6 %
 El histórico contiene 320 detecciones de tipo 2, todas nocturnas, entre febrero de 2012 y julio de 2026. En el archivo provisional hay cuatro detecciones aceptadas el 31 de agosto, el 21 y el 26 de septiembre y el 12 de octubre de 2026. Cubren tres semanas. El producto casi en tiempo real carece de la columna de tipo y el importador asigna provisionalmente 0. Cuando llega el producto estándar, el tipo puede cambiar.
 
 El 3 de diciembre se consultó el producto estándar de FIRMS. Se pudo emparejar la observación del 31 de agosto por fecha, hora y posición (diferencia inferior a 0,001°). En el producto estándar es de tipo 2, otra fuente terrestre estacionaria. Las tres observaciones posteriores quedaban fuera del período publicado. El resultado confirma una reclasificación y deja tres pendientes. El mapa fechado conserva los insumos utilizados al reconstruirlo. [Datos y productos de NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/download/).
+
+### Comprobación del 8 de diciembre en el archivo anual de Bolivia
+
+En la celda 186437, el CSV activo de S-NPP ya contiene la observación estándar del 31 de agosto (05:38 UTC, tipo 2). Las del 21 y 26 de septiembre y el 12 de octubre conservan la versión 2.0NRT y el tipo 0 provisional. La copia archivada del 23 de noviembre permite contrastar las cuatro por fecha, hora y coordenadas.
+
+Al revisar el archivo nacional se recuperaron de esa copia 305 detecciones provisionales del 4 de agosto y 486 del 5 de agosto. Una nueva consulta al producto estándar S-NPP para ambos días devolvió cero registros en el recuadro de Bolivia. La actualización conserva los días provisionales pendientes y vuelve a consultarlos cuando se ejecuta la descarga. Estas cantidades corresponden a detecciones satelitales en el país.
+
+La emisión del 7 de diciembre se conserva tal como se publicó en el commit `8e36607`. Al recalcular esa semana con los datos recuperados y el modelo publicado, 410 de las 185.072 celdas tienen una probabilidad distinta de la guardada en el GeoTIFF. La mayor diferencia absoluta es de 0,00291 puntos porcentuales. Ninguna celda cambia de clase. El corte de entrenamiento es anterior a agosto de 2026 y la firma sigue coincidiendo con la del modelo.

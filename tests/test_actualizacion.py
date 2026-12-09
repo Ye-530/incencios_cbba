@@ -213,3 +213,31 @@ def test_emision_repetida_conserva_el_mapa_y_el_registro(tmp_path, monkeypatch):
     lunes = date(2026,12,7)
     semana.emitir_y_actualizar(ctx, lunes, lunes, {}, args)
     assert registro.read_text(encoding="utf8") == texto
+
+
+def test_reintento_complementa_estacional_sin_reescribirla(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from incendios.pasos import semana
+    from incendios.rutas import Rutas
+    import pandas as pd
+    rutas = Rutas.en(tmp_path)
+    rutas.semanal.mkdir(parents=True)
+    lunes = date(2026, 12, 7)
+    registro = rutas.semanal / "registro.jsonl"
+    anterior = json.dumps({"semana": str(lunes), "modo":"estacional", "cuando":"2026-12-07T07:40"}) + "\n"
+    registro.write_text(anterior, encoding="utf8")
+    monkeypatch.setattr(semana, "motivo_para_reentrenar", lambda c: None)
+    monkeypatch.setattr(semana.evaluacion, "seguimiento_archivado", lambda c: pd.DataFrame())
+    archivo = rutas.semanal / "complementos" / str(lunes) / "mapa.png"
+    def intentar(ctx, fecha, *, complementar):
+        assert complementar and fecha == lunes
+        return {"modo":"operativo", "prob":np.ones(1), "avisos":[]}, {"mapa_png":archivo}
+    monkeypatch.setattr(semana, "predecir_semana", intentar)
+    args = SimpleNamespace(no_reentrenar=False, sin_visor=True)
+    ctx = SimpleNamespace(rutas=rutas, notas={"huella":{"preparacion":"p1"}})
+    semana.emitir_y_actualizar(ctx,lunes,lunes,{},args)
+    semana.emitir_y_actualizar(ctx,lunes,lunes,{},args)
+    lineas = registro.read_text(encoding="utf8").splitlines(keepends=True)
+    assert lineas[0] == anterior and len(lineas) == 2
+    assert json.loads(lineas[1])["modo"] == "operativo"

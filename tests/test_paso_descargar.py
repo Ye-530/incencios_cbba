@@ -158,13 +158,18 @@ def test_firms_sustituye_provisionales_aunque_ya_llego_al_corte(tmp_path, monkey
     consultas = []
     def estandar(clave, producto, inicio, fin):
         consultas.append((producto, inicio, fin))
+        if inicio > date(2026, 8, 31):
+            return pd.DataFrame()
         return pd.DataFrame({"acq_date": dias[:1], "acq_time": 900, "type": 2, "version": "2"})
     monkeypatch.setattr(dd, "bajar_periodo", estandar)
     disponible = {"VIIRS_SNPP_SP": ("2012-01-01", dias[1])}
     args = (destino, "k", disponible, "VIIRS_SNPP", date(2026, 1, 1), date(2026, 11, 1))
     assert dd.completar_archivo_focos(*args) == 1
     nuevo = pd.read_csv(destino)
-    assert nuevo.acq_date.tolist() == [dias[0], dias[2]]
-    assert nuevo.type.tolist() == [2, 0]
+    assert nuevo.acq_date.tolist() == dias
+    assert nuevo.type.tolist() == [2, 0, 0]
+    anterior = destino.read_bytes()
     assert dd.completar_archivo_focos(*args) == 0
-    assert consultas == [("VIIRS_SNPP_SP", date(2026, 8, 31), date(2026, 9, 1))]
+    assert destino.read_bytes() == anterior
+    assert consultas == [("VIIRS_SNPP_SP", date(2026, 8, 31), date(2026, 9, 1)),
+                         ("VIIRS_SNPP_SP", date(2026, 9, 1), date(2026, 9, 1))]

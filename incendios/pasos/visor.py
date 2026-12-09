@@ -26,6 +26,8 @@ from PIL import Image
 from incendios import clima, actualizacion, caminos as red_osm, capas, config, evaluacion as ev, flujo, prediccion
 from incendios.tiempo import info_semana, inicio_semana, semana_de_fecha, semanas_de_anio
 
+# WorldPop R2025A para Bolivia usa EPSG:4326, con píxeles de 3 segundos de arco.
+PASO_WORLDPOP_GRADOS = 3 / 3600
 PLANTILLA = Path(__file__).resolve().parents[1] / "visor_plantilla.html"
 MARCA = "/*__DATOS__*/"
 CABECERA = ('<!doctype html>\n<html lang="es">\n<meta charset="utf-8">\n'
@@ -89,7 +91,7 @@ def contornos(geojson, malla, decimales=1):
 def mapas_archivados(carpeta):
     """Índice de mapas guardados por semana y modo, relativo al HTML de reports."""
     mapas = {}
-    for resumen in sorted(carpeta.glob("*/*.json")):
+    for resumen in sorted([*carpeta.glob("*/*.json"), *(carpeta / "complementos").glob("*/*.json")]):
         fecha = resumen.parent.name
         try:
             date.fromisoformat(fecha)
@@ -145,6 +147,14 @@ def raster_medidas(valores, factor=1):
     return png_b64(canales)
 
 
+def raster_poblacion(valores, lado_celda, lado_nativo):
+    """WorldPop en EPSG:4326. reduceResolution(sum) ponderó por área de salida."""
+    personas = valores * (lado_celda / lado_nativo) ** 2
+    # Código 1 para un valor positivo inferior a 0,1. Códigos 2+ en décimas.
+    codigos = np.where(personas > 0, np.where(personas < .1, 1, 1 + np.rint(10 * personas)), personas)
+    return raster_medidas(codigos)
+
+
 def medidas_territorio(ctx, estaticas, caminos, series):
     medidas = {"altitud": raster_medidas(estaticas["elev_media"]),
                "pendiente": raster_medidas(estaticas["pendiente"], 10),
@@ -156,7 +166,8 @@ def medidas_territorio(ctx, estaticas, caminos, series):
         poblacion = capas.cargar(ruta, ctx.malla)
         anios = {entrada["anio"] for semanas in series.values() for entrada in semanas}
         for anio in sorted(anios.intersection(poblacion.anios)):
-            medidas["poblacion"][str(anio)] = raster_medidas(poblacion.anual("poblacion", anio))
+            medidas["poblacion"][str(anio)] = raster_poblacion(
+                poblacion.anual("poblacion", anio), ctx.malla.celda, PASO_WORLDPOP_GRADOS)
     indice = clima.VARS_ANTECEDENTE.index("dias_sin_lluvia")
     fechas = sorted({e["ini"] for semanas in series.values() for e in semanas})
     for fecha in fechas:
@@ -343,6 +354,7 @@ def generar(ctx, solo_contenido=None):
         "anios_seguimiento": seguimiento,
         "ultimo_anio_con_focos": ultimo,
         "ultima_fecha_focos": ctx.notas["ultima_fecha_focos"],
+        "clima_operativo": {"fuente": ctx.clima.fuente, "retraso_dias": ctx.clima.retraso},
         "fuentes_fijas": int(ctx.fuentes["en_departamento"].sum()),
         "desempeno": {
             nombre: {k: t_pru[nombre][k] for k in ("captura_1", "captura_5", "captura_10", "area_50", "area_80",

@@ -1,3 +1,3 @@
-semana,origen,emitido,modo,esperadas,observadas,captura_5
-2026-11-23,Archivo semanal,2026-11-25T23:22,operativo,87.51230029805811,62,0.6290322580645161
-2026-11-30,Reconstrucción,,operativo,24.64125285377486,12,0.4166666666666667
+semana,origen,emitido,modo,preparacion,modelo,dias_desde_lunes,esperadas,observadas,captura_5
+2026-11-23,Archivo semanal,2026-11-25T23:22,operativo,histórica,gbm,2.0,87.51230029805811,62,0.6290322580645161
+2026-11-30,Reconstrucción,,operativo,historial-causal-v2,gbm,,24.64125285377486,12,0.4166666666666667

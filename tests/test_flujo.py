@@ -419,3 +419,32 @@ def test_modelado_rechaza_tabla_minable_desalineada(ctx_sintetico, muestra_sinte
     np.savez(archivo, **columnas)
     with pytest.raises(ValueError, match="tabla minable.*preparar"):
         flujo.cargar_muestra(tmp_path)
+
+
+def test_firmas_independientes_del_formato_del_equipo(tmp_path):
+    import pandas as pd
+    ruta = tmp_path / "limite.geojson"
+    ruta.write_bytes(b'{\n"id": 1\n}\n')
+    lf = flujo._firma_espacial(ruta)
+    ruta.write_bytes(ruta.read_bytes().replace(b"\n", b"\r\n"))
+    assert flujo._firma_espacial(ruta) == lf
+    ruta.write_bytes(ruta.read_bytes().replace(b"1", b"2"))
+    assert flujo._firma_espacial(ruta) != lf
+
+    def firma(unidad, cero):
+        fecha = pd.DatetimeIndex(["2020-01-01"]).astype(f"datetime64[{unidad}]")
+        clima = pd.DataFrame({"fecha": fecha, "temp_min": [cero]})
+        return flujo.huella_entrenamiento(clima, clima, pd.Series([1], index=fecha))
+
+    assert firma("ns", -0.0) == firma("us", 0.0)
+
+
+def test_worldcover_solo_invalida_modelos_que_la_usan():
+    from types import SimpleNamespace
+    inicial = {"teselas": ["ESA_WorldCover_a.tif", "DEM.tif"],
+               "insumos_entrenamiento": {"teselas": {"ESA_WorldCover_a.tif": "a", "DEM.tif": "b"}}}
+    actual = {"teselas": ["DEM.tif"], "insumos_entrenamiento": {"teselas": {"DEM.tif": "b"}}}
+    assert not flujo.cambios_para_modelo(SimpleNamespace(variables=["elev_media"]), inicial, actual)
+    assert flujo.cambios_para_modelo(SimpleNamespace(variables=["ent_arbol"]), inicial, actual)
+    actual["insumos_entrenamiento"]["teselas"]["DEM.tif"] = "c"
+    assert flujo.cambios_para_modelo(SimpleNamespace(variables=["elev_media"]), inicial, actual)

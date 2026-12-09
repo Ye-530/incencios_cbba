@@ -110,7 +110,7 @@ def motivo_para_reentrenar(ctx):
         return "el modelo no dice con qué datos se entrenó"
     if modelos.variables_cambiaron(modelo, ctx):
         return "cambiaron las variables respecto del entrenamiento (código nuevo)"
-    cambios = flujo.claves_distintas(entrenado, ctx.notas["huella"])
+    cambios = flujo.cambios_para_modelo(modelo, entrenado, ctx.notas["huella"])
     if cambios:
         return f"cambiaron {', '.join(cambios)} respecto del entrenamiento"
     return None
@@ -135,16 +135,18 @@ def reentrenar(ctx, motivo, hoy):
         print(f"  comparación con el modelo anterior: {ruta}")
 
 
-def predecir_semana(ctx, lunes):
+def predecir_semana(ctx, lunes, *, complementar=False):
     try:
         r = prediccion.predecir(ctx, str(lunes), "operativo")
     except prediccion.PreparacionIncompatible:
         raise
     except (ValueError, FileNotFoundError) as error:
+        if complementar:
+            raise
         r = prediccion.predecir(ctx, str(lunes), "estacional")
         r["avisos"].insert(0, f"Se utilizó el modo estacional: {error}")
         print(f"  modo operativo no disponible ({error}); se generó el estacional.")
-    semanal = ctx.rutas.semanal
+    semanal = ctx.rutas.semanal / "complementos" if complementar else ctx.rutas.semanal
     semanal.mkdir(parents=True, exist_ok=True)
     destino = semanal / str(lunes)
     with TemporaryDirectory(dir=semanal, prefix=".emision-") as temporal:
@@ -196,20 +198,25 @@ def emitir_y_actualizar(ctx, lunes, hoy, hechos, args):
         reentrenar(ctx, motivo, hoy)
 
     registro = rutas.semanal / "registro.jsonl"
-    emitida = registro.exists() and any(json.loads(linea)["semana"] == str(lunes)
-                                       for linea in registro.read_text(encoding="utf8").splitlines() if linea.strip())
-    if emitida:
-        print(f"Ya existe una emisión registrada para {lunes}. Se conserva el mapa publicado.")
+    entradas = [json.loads(linea) for linea in registro.read_text(encoding="utf8").splitlines()
+                if linea.strip()] if registro.exists() else []
+    modos = {e["modo"] for e in entradas if e["semana"] == str(lunes)}
+    if "operativo" in modos:
+        print(f"Ya existe una emisión operativa para {lunes}. Se conserva el mapa publicado.")
     else:
         try:
-            r, archivos = predecir_semana(ctx, lunes)
+            r, archivos = predecir_semana(ctx, lunes, complementar="estacional" in modos)
         except prediccion.PreparacionIncompatible as error:
             print(f"Semana sin mapa: {error}")
+            return 2
+        except (ValueError, FileNotFoundError) as error:
+            print(f"Emisión operativa pendiente: {error}")
             return 2
         registro.parent.mkdir(parents=True, exist_ok=True)
         with open(registro, "a", encoding="utf-8") as f:
             f.write(json.dumps({"cuando": datetime.now().isoformat(timespec="minutes"), "semana": str(lunes),
-                                "modo": r["modo"], "descargas": hechos,
+                                "modo": r["modo"], "preparacion": ctx.notas["huella"].get("preparacion"),
+                                "modelo": r.get("modelo"), "descargas": hechos,
                                 "reentrenado": bool(motivo and not args.no_reentrenar),
                                 "celdas_esperadas": round(float(r["prob"].sum()), 1), "avisos": r["avisos"],
                                 "mapa": archivos["mapa_png"].relative_to(rutas.salida).as_posix()},
